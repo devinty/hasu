@@ -30,10 +30,10 @@ Motion contains generic QML components, tokens, a reusable spring, an original S
 
 ## Verification
 
-- Fancy.ai logic and storage suite passed all 11 headless tests. The verification build directory was outside the source checkout.
+- Fancy.ai passed all 13 tests, including the 11 headless logic and storage tests and the two offscreen startup and gallery smoke tests. The verification build directory was outside the source checkout.
 - Kernel static and shared builds passed the headless C contract test. The fixture tests cancellation rollback, persistent attempts, five response kinds, partial credit, weighted selection, confidence, review, explicit concepts, duplicate ordering, portable profile selection, JSON Lines, CSV and lossless re-import of imported record values.
 - Motion built independently and rendered a gallery frame with offscreen software Qt. GPU rendering was not exercised.
-- Desktop built with both local overrides. Empty startup and cross-repository integration were tested with synthetic input confined to the automated fixture.
+- Desktop built with both local overrides and from a clean FetchContent build against the exact commits in local Git mirrors. The rendered QML integration test imported a test-only fixture, clicked through an examination, and verified the persisted result through the adapter. The separate empty-startup test passed.
 - The optional oracle compares ordinary and profile marking, including partial credit, typed grading, pending answers, blank and checked-blank handling, per-item deductions, section totals and weighted, equal, manual and ranged quota rounding against the original JavaScript. It does not establish parity for full seeded selection, similarity, timing or study workflows.
 - CMake dependency graphs independently configure Kernel without Qt and Motion without Kernel. Desktop holds its dependencies at pinned commits. Fancy.ai Git status stayed clean and its audited HEAD remained unchanged.
 
