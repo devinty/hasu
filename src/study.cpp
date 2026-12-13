@@ -1,21 +1,51 @@
 #include "study.hpp"
+#include <QDir>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
 
-Study::Study(QObject *parent) : QObject(parent) {
+Study::Study(const QString &directory, QObject *parent) : QObject(parent) {
+    if (!directory.isEmpty())
+        openWorkspace(QUrl::fromLocalFile(directory));
+    else
+        error_ = tr("Choose a folder for your workspace.");
+}
+
+bool Study::openWorkspace(const QUrl &directory) {
+    auto path = directory.toLocalFile();
+    if (session_ || path.isEmpty() || !QDir().mkpath(path)) {
+        error_ = tr("Choose a local workspace folder while no examination is running.");
+        emit changed();
+        return false;
+    }
     if (hasu_abi_version() != 1) {
         error_ = tr("Unsupported Hasu Kernel ABI.");
-        return;
+        emit changed();
+        return false;
     }
-    if (!directory_.isValid()) {
-        error_ = tr("Could not create a temporary workspace.");
-        return;
-    }
+    hasu_workspace *candidate = nullptr;
     char *message = nullptr;
-    if (hasu_open(directory_.filePath(QStringLiteral("study.sqlite3")).toUtf8().constData(), &workspace_, &message))
+    char *summary = nullptr;
+    const auto filename = QDir(path).absoluteFilePath(QStringLiteral("study.sqlite3")).toUtf8();
+    auto status = hasu_open(filename.constData(), &candidate, &message);
+    if (status == HASU_OK)
+        status = hasu_call(candidate, "workspace.summary", "{}", nullptr, nullptr, &summary, &message);
+    if (status != HASU_OK) {
         error_ = message ? QString::fromUtf8(message) : tr("Could not open workspace.");
+        hasu_close(candidate);
+    } else {
+        auto info = QJsonDocument::fromJson(QByteArray(summary)).object();
+        hasu_close(workspace_);
+        workspace_ = candidate;
+        directory_ = QUrl::fromLocalFile(QDir(path).absolutePath());
+        count_ = info.value(QStringLiteral("questionCount")).toInt();
+        result_ = info.value(QStringLiteral("lastResult")).toObject().toVariantMap();
+        error_.clear();
+    }
+    hasu_free(summary);
     hasu_free(message);
+    emit changed();
+    return status == HASU_OK;
 }
 
 Study::~Study() { hasu_close(workspace_); }

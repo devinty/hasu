@@ -5,6 +5,8 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTemporaryFile>
+#include <QTemporaryDir>
+#include <QProcess>
 #include <QTest>
 #include <QtQml/qqmlextensionplugin.h>
 #include <cstdio>
@@ -32,7 +34,15 @@ static QQuickItem *findItem(QQuickItem *parent, const QString &name) {
 
 int main(int argc, char **argv) {
     QGuiApplication app(argc, argv);
-    Study study;
+    if (argc == 3 && QString::fromLocal8Bit(argv[1]) == QStringLiteral("--verify-restart")) {
+        Study reopened(QString::fromLocal8Bit(argv[2]));
+        return reopened.questionCount() == 1 && reopened.error().isEmpty() &&
+               reopened.result().value(QStringLiteral("points")).toDouble() == 1 ? 0 : 9;
+    }
+    QTemporaryDir workspace, isolated;
+    if (!workspace.isValid() || !isolated.isValid())
+        return 10;
+    Study study(workspace.path());
     QTemporaryFile fixture;
     if (study.questionCount() || !study.error().isEmpty() || !fixture.open())
         return 1;
@@ -62,6 +72,15 @@ int main(int argc, char **argv) {
         std::fprintf(stderr, "%s\n", qPrintable(study.error()));
         return 7;
     }
-    Study fresh;
-    return fresh.questionCount() == 0 && fresh.error().isEmpty() ? 0 : 8;
+    if (!study.openWorkspace(QUrl::fromLocalFile(isolated.path())) ||
+        study.questionCount() != 0 || !study.result().isEmpty())
+        return 8;
+    QProcess restart;
+    restart.start(QCoreApplication::applicationFilePath(), {QStringLiteral("--verify-restart"), workspace.path()});
+    if (!restart.waitForFinished(5000)) {
+        restart.kill();
+        restart.waitForFinished();
+        return 11;
+    }
+    return restart.exitStatus() == QProcess::NormalExit ? restart.exitCode() : 12;
 }

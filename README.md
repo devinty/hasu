@@ -1,6 +1,6 @@
 # Hasu Desktop
 
-Hasu is a Qt/QML reference application for Hasu Kernel and Hasu Motion. It opens an empty temporary workspace and clears it at exit. Import a local question JSON, JSON Lines or CSV file to run a one-question examination and see calculated results.
+Hasu is a Qt/QML reference application for Hasu Kernel and Hasu Motion. It opens a persistent workspace in your application data folder by default. Choose a workspace folder in the app or use --workspace FOLDER. Your chosen folder opens again on restart. Import a local question JSON, JSON Lines or CSV file to run a one-question examination and see calculated results.
 
     cmake -S . -B build -G Ninja
     cmake --build build

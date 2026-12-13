@@ -63,6 +63,14 @@ int main(int argc, char **argv) {
         if (actual.size() != 3 || actual != expected)
             return 4;
     }
+    for (const QByteArray weights : {"[1,1,1]", "[0,0,0]", "[0,1,0]", "[10000,1,1]", "[]"}) {
+        for (const QByteArray total : {"0", "1", "2", "11", "10001"}) {
+            auto actual = invoke(raw, "blueprint.allocate", "{\"weights\":" + weights + ",\"total\":" + total + "}");
+            auto expected = jsArray(QString::fromUtf8("distribute(" + weights + "," + total + ")"));
+            if (actual.isEmpty() || QJsonDocument::fromJson(actual).array() != expected)
+                return 10;
+        }
+    }
     const QByteArray questions = R"([
         {"prompt":"Select labels","section":"A","choices":["A","B","C"],"correct":[0,2],"maxMarks":4},
         {"prompt":"Enter a value","section":"B","type":"numerical","choices":[],"correct":["3"],"tolerance":0.1},
@@ -96,6 +104,35 @@ int main(int argc, char **argv) {
         }
         if (actual.value(QStringLiteral("sections")) != expected.value(QStringLiteral("sections")))
             return 9;
+    }
+    const QByteArray edgeQuestions = R"([
+        {"prompt":"Exact zero","section":"Edge","type":"numerical","choices":[],"correct":["0"],"tolerance":0},
+        {"prompt":"Outside zero tolerance","section":"Edge","type":"numerical","choices":[],"correct":["0"],"tolerance":0},
+        {"prompt":"Unicode whitespace","section":"Edge","type":"fill","choices":[],"correct":["ÉTÉ"]},
+        {"prompt":"Manual wrong","section":"Edge","type":"descriptive","choices":[],"correct":[],"negativeMark":0.75},
+        {"prompt":"Manual right","section":"Edge","type":"descriptive","choices":[],"correct":[]},
+        {"prompt":"Manual blank","section":"Edge","type":"descriptive","choices":[],"correct":[]},
+        {"prompt":"Unordered exact","section":"Edge","choices":["A","B","C"],"correct":[0,2]}
+    ])";
+    if (invoke(raw, "question.import", edgeQuestions).isEmpty())
+        return 11;
+    auto edge = QJsonDocument::fromJson(invoke(raw, "exam.start", R"({"section":"Edge","count":7})")).object();
+    if (edge.isEmpty())
+        return 12;
+    auto input = "{\"session\":" + QByteArray::number(edge.value(QStringLiteral("session")).toInteger()) +
+        R"(,"responses":[{"selection":["-0"]},{"selection":["0.001"]},{"selection":["　été "]},
+        {"selection":["text"],"grade":"wrong"},{"selection":["text"],"grade":"correct"},{"selection":[]},
+        {"selection":[2,0]}]})";
+    auto actual = QJsonDocument::fromJson(invoke(raw, "exam.complete", input)).object();
+    auto expression = "summarize(" + edgeQuestions +
+        ", [['-0'],['0.001'],['　été '],['text'],['text'],[],[2,0]], 0, '', null, {3:'wrong',4:'correct'})";
+    auto expected = QJsonDocument::fromJson(oracle.evaluate(QString::fromUtf8("JSON.stringify(" + expression + ")"))
+                                           .toString().toUtf8()).object();
+    for (const auto *field : {"correct", "wrong", "blank", "pending", "total", "gradable", "points",
+                              "penalty", "maxPoints", "partialPoints", "sections"}) {
+        auto name = QString::fromLatin1(field);
+        if (!expected.contains(name) || actual.value(name) != expected.value(name))
+            return 13;
     }
     return 0;
 }

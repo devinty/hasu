@@ -17,6 +17,13 @@ ApplicationWindow {
     property var picked: []
     readonly property bool running: study.question.prompt !== undefined
 
+    FolderDialog {
+        id: workspacePicker
+        title: qsTr("Choose workspace folder")
+        currentFolder: study.workspaceDirectory
+        onAccepted: study.openWorkspace(selectedFolder)
+    }
+
     FileDialog {
         id: importer
         title: qsTr("Import your questions")
@@ -68,10 +75,16 @@ ApplicationWindow {
                               ? qsTr("%1 of %2 points · %3 correct · %4 pending").arg(study.result.points)
                                   .arg(study.result.maxPoints).arg(study.result.correct).arg(study.result.pending)
                               : study.questionCount ? qsTr("%n imported question(s).", "", study.questionCount)
-                              : qsTr("Import a question JSON, JSON Lines or CSV file to begin. This temporary workspace is cleared when Hasu closes.")
+                              : qsTr("Import a question JSON, JSON Lines or CSV file to begin. Questions and results are saved in your workspace folder.")
                     }
                     Action {
                         visible: !window.appearance && !window.running
+                        text: qsTr("Choose workspace folder")
+                        onClicked: workspacePicker.open()
+                    }
+                    Action {
+                        visible: !window.appearance && !window.running
+                        enabled: study.workspaceDirectory.toString().length > 0
                         text: qsTr("Import questions")
                         onClicked: importer.open()
                     }

@@ -26,7 +26,7 @@ The fancy.ai storage report measured about 5.35 seconds and 34 MiB peak RSS for 
 
 Hasu currently materializes banks and analytics inputs, scans history for adaptive ordering, and checks cancellation at discrete database boundaries. Allocator buckets scan the candidate pool and use linear duplicate-ID lookup. Desktop imports synchronously, so a large file can temporarily block rendering. Kernel needs paged import/export and indexed evidence before taking on large workspaces. Review schedules store only their current state. Exact relationships currently use literal prompt/scenario content and explicit link pairs do not aggregate mastery. Portable profile matching currently uses exact labels. Numeric parsing and some legacy aliases need further edge-case parity.
 
-Motion contains generic QML components, tokens, a reusable spring, an original SVG resource, and GLSL compiled by Qt Shader Tools. Native specialized rendering, JS choreography, full container transformations and GPU effect validation are later work. Desktop has floating navigation and an empty state. Its reference exam runs one item at a time and the workspace lasts for the process lifetime.
+Motion contains generic QML components, tokens, a reusable spring, an original SVG resource, and GLSL compiled by Qt Shader Tools. Native specialized rendering, JS choreography, full container transformations and GPU effect validation are later work. Desktop has floating navigation and an empty state. Its reference exam runs one item at a time. The hardening pass added a persistent user-selectable workspace.
 
 ## Verification
 
@@ -41,7 +41,7 @@ Motion contains generic QML components, tokens, a reusable spring, an original S
 
 Fancy.ai is MIT licensed and its notice travels with adapted kernel algorithms. Fancy.ai asset licenses and attribution files are outside this extraction because their assets were excluded. SQLite is public domain, nlohmann/json is MIT and ICU has its own Unicode notices. Qt and Shader Tools retain their upstream terms. Packaging has to include applicable notices for any redistributed dependencies.
 
-Kernel owns scoring, selection, learning and persistence and should port the remaining parity cases using only synthetic fixtures. Motion owns gallery, component and accessibility expansion. Desktop owns asynchronous import, workspace UI and continued pinned integration. Each repository documents its own API and change coordination. Consumer-facing changes need review before merge and should be exercised with local overrides before pins are updated.
+Kernel owns scoring, selection, learning and persistence and should port the remaining parity cases using only synthetic fixtures. Motion owns gallery, component and accessibility expansion. Desktop owns asynchronous import, workspace UX and continued pinned integration. Each repository documents its own API and change coordination. Consumer-facing changes need review before merge and should be exercised with local overrides before pins are updated.
 
 ## Publication status
 
