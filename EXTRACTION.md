@@ -45,4 +45,4 @@ Kernel owns scoring, selection, learning and persistence and should port the rem
 
 ## Publication status
 
-GitHub rejected the workflow-containing commits because the sandbox credential lacks the workflow scope. The full CI configurations are committed locally. Until the dependency commits are published, a remote-only Desktop build cannot retrieve its pins. Local overrides and Git fetches from the local copies allow independent verification without changing the dependency revisions.
+The Kernel and Motion dependency pins are published on GitHub. Desktop uses those exact commits by default and supports local overrides for coordinated development.
