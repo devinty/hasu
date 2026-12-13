@@ -4,4 +4,4 @@ Desktop 0.1.0-alpha.1 consumes Kernel ABI 1 and Motion module 1.0. Dependencies.
 
 Dependency owners propose shared contract changes in their own repositories and review them with Desktop before merge. Document compatibility and run the affected tests. Verify the new API with local overrides, update the commit pin, then rerun integration from a clean default build. A breaking update needs a new ABI or QML major and a Desktop migration. Keep mutable branches out of pins.
 
-The application opens with no educational content. Synthetic fixtures live in tests and are absent from the production target.
+A new workspace opens with no educational content. Desktop remembers the selected folder and uses the Kernel workspace summary to restore the question count and last completed result. Synthetic fixtures live in tests and are absent from the production target.
