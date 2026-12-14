@@ -31,7 +31,7 @@ Transfer::Transfer(KernelWorker *worker, const Workspace *workspace, QObject *pa
                     lastExported_ = object.value(QStringLiteral("count")).toInt();
                     status_ = tr("Exported %1 question(s) to %2").arg(lastExported_).arg(fileName_);
                     emit statusChanged();
-                    emit exported(lastExported_, fileName_);
+                    emit exported(lastExported_, exportPath_);
                 } else {
                     lastAdded_ = object.value(QStringLiteral("added")).toInt();
                     status_ = tr("Added %1 question(s) from %2").arg(lastAdded_).arg(fileName_);
@@ -103,7 +103,8 @@ void Transfer::exportUrl(const QUrl &url) {
         return;
     }
     exporting_ = true;
-    fileName_ = QFileInfo(url.toLocalFile()).fileName();
+    exportPath_ = url.toLocalFile();
+    fileName_ = QFileInfo(exportPath_).fileName();
     error_.clear();
     status_ = tr("Exporting to %1…").arg(fileName_);
     progress_ = 0;
@@ -112,7 +113,7 @@ void Transfer::exportUrl(const QUrl &url) {
     emit progressChanged();
     setBusy(true);
     job_ = worker_->submit(KernelWorker::Task::Export, workspace_->path(), {},
-                           url.toLocalFile());
+                           exportPath_);
 }
 
 void Transfer::cancel() {

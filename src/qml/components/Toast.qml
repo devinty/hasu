@@ -15,7 +15,9 @@ Item {
     opacity: shown ? 1 : 0
     y: shown ? 0 : 10
 
-    Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+    Behavior on opacity {
+        NumberAnimation { duration: Theme.reducedMotion ? 0 : 200; easing.type: Easing.OutCubic }
+    }
     Behavior on y {
         enabled: !Theme.reducedMotion
         Spring {}

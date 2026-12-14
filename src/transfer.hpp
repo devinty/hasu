@@ -53,6 +53,7 @@ private:
     QString error_;
     QString status_;
     QString fileName_;
+    QString exportPath_;
     double progress_ = 0;
     int lastAdded_ = 0;
     int lastExported_ = 0;
