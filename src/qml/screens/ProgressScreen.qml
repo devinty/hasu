@@ -13,6 +13,7 @@ Item {
 
     ScrollView {
         anchors.fill: parent
+        anchors.bottomMargin: 104
         contentWidth: availableWidth
         clip: true
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
@@ -79,6 +80,25 @@ Item {
                 wrapMode: Text.WordWrap
             }
 
+            Text {
+                objectName: "progressAnalyticsState"
+                Layout.fillWidth: true
+                visible: workspace.busy || !workspace.open || analytics.busy
+                         || !analytics.loaded || analytics.error.length > 0
+                text: workspace.busy ? qsTr("Opening workspace…")
+                      : !workspace.open ? qsTr("Open a workspace to see learning analytics.")
+                      : analytics.busy ? analytics.loaded ? qsTr("Refreshing Kernel analytics…")
+                                                         : qsTr("Loading Kernel analytics…")
+                      : analytics.error.length > 0 ? analytics.loaded
+                          ? qsTr("Refresh failed: %1").arg(analytics.error)
+                          : qsTr("Could not load analytics: %1").arg(analytics.error)
+                      : qsTr("Waiting for Kernel analytics…")
+                color: analytics.error.length > 0 && !analytics.busy
+                       ? Design.negative(Theme.dark) : Design.muted(Theme.dark)
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+            }
+
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 18
@@ -103,12 +123,16 @@ Item {
                                 anchors.centerIn: parent
                                 width: 158
                                 height: 158
-                                value: analytics.graded > 0 ? analytics.accuracy : 0
+                                value: analytics.loaded && analytics.graded > 0 ? analytics.accuracy : 0
                                 tint: Design.accentBlue(Theme.dark)
-                                title: analytics.graded > 0 ? Design.percent(analytics.accuracy) : "—"
-                                caption: analytics.graded > 0
-                                         ? qsTr("%1 graded · %2 rows seen").arg(analytics.graded).arg(analytics.attemptedRows)
-                                         : qsTr("Complete an attempt")
+                                title: analytics.loaded && analytics.graded > 0
+                                       ? Design.percent(analytics.accuracy)
+                                       : analytics.busy && !analytics.loaded ? "…" : "—"
+                                caption: !workspace.open ? qsTr("Open a workspace")
+                                         : !analytics.loaded ? qsTr("Loading Kernel statistics…")
+                                         : analytics.graded > 0
+                                             ? qsTr("%1 graded · %2 rows seen").arg(analytics.graded).arg(analytics.attemptedRows)
+                                             : qsTr("No graded answers yet")
                             }
                         }
                     }
@@ -134,12 +158,17 @@ Item {
                                 anchors.centerIn: parent
                                 width: 158
                                 height: 158
-                                value: analytics.retentionGraded > 0 ? analytics.retentionRate : 0
+                                value: analytics.loaded && analytics.retentionGraded > 0
+                                       ? analytics.retentionRate : 0
                                 tint: Design.accentViolet(Theme.dark)
-                                title: analytics.retentionGraded > 0 ? Design.percent(analytics.retentionRate) : "—"
-                                caption: analytics.retentionGraded > 0
-                                         ? qsTr("%1 spaced checks").arg(analytics.retentionGraded)
-                                         : qsTr("Needs answers 24h apart")
+                                title: analytics.loaded && analytics.retentionGraded > 0
+                                       ? Design.percent(analytics.retentionRate)
+                                       : analytics.busy && !analytics.loaded ? "…" : "—"
+                                caption: !workspace.open ? qsTr("Open a workspace")
+                                         : !analytics.loaded ? qsTr("Loading Kernel statistics…")
+                                         : analytics.retentionGraded > 0
+                                             ? qsTr("%1 spaced checks").arg(analytics.retentionGraded)
+                                             : qsTr("Needs answers 24h apart")
                             }
                         }
                     }
@@ -366,8 +395,25 @@ Item {
 
                     Text {
                         Layout.fillWidth: true
-                        visible: history.count === 0
-                        text: qsTr("Attempts appear here after Kernel records a completed examination.")
+                        objectName: "historyState"
+                        visible: history.busy || history.error.length > 0
+                        text: history.error.length > 0 ? history.error
+                              : history.loaded ? qsTr("Refreshing recorded attempts…")
+                              : qsTr("Loading recorded attempts…")
+                        color: history.error.length > 0 && !history.busy
+                               ? Design.negative(Theme.dark) : Design.muted(Theme.dark)
+                        font.pixelSize: 13
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        objectName: "historyEmptyState"
+                        visible: history.count === 0 && !history.busy && history.error.length === 0
+                        text: !workspace.open ? qsTr("Open a workspace to see attempts.")
+                              : history.loaded
+                                  ? qsTr("Attempts appear here after Kernel records a completed examination.")
+                                  : qsTr("Recorded attempts have not loaded yet.")
                         color: Design.muted(Theme.dark)
                         font.pixelSize: 13
                         wrapMode: Text.WordWrap
@@ -435,15 +481,6 @@ Item {
                         }
                     }
                 }
-            }
-
-            Text {
-                Layout.fillWidth: true
-                visible: analytics.error.length > 0
-                text: analytics.error
-                color: Design.negative(Theme.dark)
-                font.pixelSize: 13
-                wrapMode: Text.WordWrap
             }
 
             Item { Layout.preferredHeight: 110 }

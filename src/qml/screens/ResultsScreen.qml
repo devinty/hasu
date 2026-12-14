@@ -125,6 +125,7 @@ Item {
 
     ScrollView {
         anchors.fill: parent
+        anchors.bottomMargin: 104
         contentWidth: availableWidth
         clip: true
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff

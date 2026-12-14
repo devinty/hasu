@@ -20,6 +20,7 @@ ApplicationWindow {
     readonly property string screen: stack.currentItem && stack.currentItem.screenName
                                      ? stack.currentItem.screenName : ""
     readonly property bool immersive: screen === "exam" || screen === "onboarding"
+    property string selectedTab: "dashboard"
 
     Component.onCompleted: {
         stack.push(screenUrl(app.firstRun ? "onboarding" : "dashboard"), { nav: window })
@@ -97,7 +98,7 @@ ApplicationWindow {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 24
-        current: window.screen
+        current: window.selectedTab
         visible: !window.immersive && !app.firstRun
         opacity: visible ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 180 } }
@@ -191,6 +192,9 @@ ApplicationWindow {
     }
 
     function showRoot(name) {
+        if (name === "dashboard" || name === "bank" || name === "sets"
+                || name === "progress" || name === "settings")
+            selectedTab = name
         while (stack.depth > 1)
             stack.pop(null, StackView.Immediate)
         if (stack.currentItem && stack.currentItem.screenName === name)

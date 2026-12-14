@@ -22,8 +22,11 @@ Item {
     readonly property var confidenceNames: ["Guessing", "Unsure", "Certain"]
 
     function syncTyped() {
+        var text = exam.current.typed !== undefined ? exam.current.typed : ""
         if (!typedField.activeFocus)
-            typedField.text = exam.current.typed !== undefined ? exam.current.typed : ""
+            typedField.text = text
+        if (!descriptiveField.activeFocus)
+            descriptiveField.text = text
     }
 
     function leave() {
@@ -282,13 +285,26 @@ Item {
                                     }
                                     Field {
                                         id: typedField
-                                        objectName: "typedAnswer"
+                                        objectName: "typedAnswerShort"
                                         Layout.fillWidth: true
+                                        visible: current.type !== "descriptive"
                                         placeholderText: current.type === "numerical"
                                                          ? qsTr("Type a number")
                                                          : qsTr("Type your answer")
                                         onTextEdited: exam.setTyped(text)
                                         Accessible.name: qsTr("Typed answer")
+                                    }
+                                    TextAreaField {
+                                        id: descriptiveField
+                                        objectName: "typedAnswer"
+                                        Layout.fillWidth: true
+                                        visible: current.type === "descriptive"
+                                        label: qsTr("Descriptive answer")
+                                        placeholderText: qsTr("Write your response")
+                                        onTextChanged: {
+                                            if (activeFocus)
+                                                exam.setTyped(text)
+                                        }
                                     }
                                     Text {
                                         Layout.fillWidth: true
@@ -424,6 +440,7 @@ Item {
                         onClicked: exam.previous()
                     }
                     Action {
+                        objectName: "nextQuestion"
                         Layout.fillWidth: true
                         text: exam.index < exam.total - 1 ? qsTr("Next question") : qsTr("Review answers")
                         onClicked: {

@@ -105,12 +105,35 @@ bool clickNamed(QQuickWindow *window, const QString &name) {
     return clickItem(window, waitForItem(window, name));
 }
 
+bool scrollIntoView(QQuickItem *viewport, QQuickItem *item) {
+    QQuickItem *flickable = nullptr;
+    for (auto *candidate : viewport->findChildren<QQuickItem *>()) {
+        if (candidate->metaObject()->indexOfProperty("contentY") >= 0) {
+            flickable = candidate;
+            break;
+        }
+    }
+    if (!flickable)
+        return false;
+
+    const auto position = item->mapToItem(viewport, QPointF(0, 0));
+    const auto contentHeight = flickable->property("contentHeight").toReal();
+    const auto maxY = qMax(0.0, contentHeight - flickable->height());
+    const auto desiredY = qBound(0.0, position.y() + item->height() - flickable->height(), maxY);
+    flickable->setProperty("contentY", desiredY);
+    return waitUntil([&] {
+        const auto visiblePosition = item->mapToItem(viewport, QPointF(0, 0));
+        return visiblePosition.y() >= 0
+               && visiblePosition.y() + item->height() <= viewport->height();
+    }, 1000);
+}
+
 int verifyRestart(const QString &directory) {
     hasu::Client client;
     if (!client.open(hasu::databasePath(directory)))
         return 20;
     const auto summary = client.call(QStringLiteral("workspace.summary"));
-    if (!summary.ok || summary.document.object().value(QStringLiteral("questionCount")).toInt() != 1)
+    if (!summary.ok || summary.document.object().value(QStringLiteral("questionCount")).toInt() != 2)
         return 21;
     const auto last = summary.document.object().value(QStringLiteral("lastResult")).toObject();
     if (last.value(QStringLiteral("points")).toDouble() != 1
@@ -119,6 +142,34 @@ int verifyRestart(const QString &directory) {
     const auto history = client.call(QStringLiteral("attempt.history"));
     if (!history.ok || history.document.array().size() != 1)
         return 23;
+    return 0;
+}
+
+int verifySettingsPersistence(const QString &workspacePath) {
+    {
+        AppSettings settings;
+        settings.setThemeMode(1);
+        settings.setReducedMotion(true);
+        settings.setOnboarded(true);
+        settings.setWorkspacePath(workspacePath);
+    }
+    {
+        AppSettings reopened;
+        if (reopened.themeMode() != 1 || reopened.dark() || !reopened.reducedMotion()
+            || !reopened.onboarded() || reopened.workspacePath() != workspacePath)
+            return 1;
+        reopened.setThemeMode(2);
+    }
+    {
+        AppSettings updated;
+        if (updated.themeMode() != 2 || !updated.dark() || !updated.reducedMotion()
+            || !updated.onboarded() || updated.workspacePath() != workspacePath)
+            return 2;
+        updated.setThemeMode(0);
+        updated.setReducedMotion(false);
+        updated.setOnboarded(false);
+        updated.setWorkspacePath({});
+    }
     return 0;
 }
 
@@ -140,6 +191,8 @@ int main(int argc, char **argv) {
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, config.path());
     { QSettings raw; raw.clear(); }
+    if (verifySettingsPersistence(QDir(config.path()).filePath(QStringLiteral("saved-workspace"))) != 0)
+        return 123;
 
     qInstallMessageHandler(collectMessage);
 
@@ -147,6 +200,11 @@ int main(int argc, char **argv) {
     App controller(&settings, workspace.path(), true);
     if (!waitUntil([&] { return controller.workspace()->isOpen(); }))
         return 2;
+    if (!waitUntil([&] {
+            return controller.bank()->loaded() && controller.sets()->loaded()
+                   && controller.history()->loaded() && controller.analytics()->loaded();
+        }))
+        return 98;
     if (!controller.workspace()->compatible() || controller.workspace()->busy())
         return 3;
     if (controller.workspace()->questionCount() != 0 || controller.bank()->count() != 0)
@@ -166,25 +224,105 @@ int main(int argc, char **argv) {
         return 6;
     if (!waitUntil([&] { return window->property("screen").toString() == "dashboard"; }, 4000))
         return 7;
+    auto *navigationIsland = waitForItem(window, QStringLiteral("navigationIsland"));
+    auto *dashboardScroll = waitForItem(window, QStringLiteral("dashboardScroll"));
+    if (!navigationIsland || !dashboardScroll)
+        return 89;
+    window->resize(1024, 680);
+    QCoreApplication::processEvents();
+    const auto islandPosition = navigationIsland->mapToItem(window->contentItem(), QPointF(0, 0));
+    if (islandPosition.x() < 0 || islandPosition.y() < 0
+        || islandPosition.x() + navigationIsland->width() > window->contentItem()->width()
+        || islandPosition.y() + navigationIsland->height() > window->contentItem()->height())
+        return 90;
+    const auto scrollPosition = dashboardScroll->mapToItem(window->contentItem(), QPointF(0, 0));
+    if (scrollPosition.y() + dashboardScroll->height() > islandPosition.y())
+        return 92;
+    auto *dashboardNavigation = waitForItem(window, QStringLiteral("nav-dashboard"));
+    if (!dashboardNavigation || !dashboardNavigation->property("active").toBool())
+        return 93;
+    auto *accuracyRing = waitForItem(window, QStringLiteral("dashboardAccuracyRing"));
+    if (!accuracyRing || accuracyRing->property("caption").toString() != QStringLiteral("No graded answers"))
+        return 99;
+    window->resize(1360, 860);
+    QCoreApplication::processEvents();
+
+    if (!clickNamed(window, QStringLiteral("nav-bank")))
+        return 100;
+    if (!waitUntil([&] { return window->property("screen").toString() == "bank"; }, 4000))
+        return 101;
+    if (!waitForStack(window))
+        return 102;
+    auto *bankEmptyState = waitForItem(window, QStringLiteral("bankEmptyState"));
+    if (!bankEmptyState || !bankEmptyState->isVisible()
+        || bankEmptyState->property("text").toString()
+               != QStringLiteral("No questions yet. Import a file to begin."))
+        return 103;
+    if (!clickNamed(window, QStringLiteral("nav-dashboard")))
+        return 104;
+    if (!waitUntil([&] { return window->property("screen").toString() == "dashboard"; }, 4000))
+        return 105;
+    if (!waitForStack(window))
+        return 106;
+    if (!clickNamed(window, QStringLiteral("nav-progress")))
+        return 124;
+    if (!waitUntil([&] { return window->property("screen").toString() == "progress"; }, 4000))
+        return 125;
+    if (!waitForStack(window))
+        return 126;
+    auto *historyEmptyState = waitForItem(window, QStringLiteral("historyEmptyState"));
+    auto *progressAnalyticsState = waitForItem(window, QStringLiteral("progressAnalyticsState"));
+    if (!historyEmptyState || !historyEmptyState->isVisible()
+        || historyEmptyState->property("text").toString()
+               != QStringLiteral("Attempts appear here after Kernel records a completed examination.")
+        || !progressAnalyticsState || progressAnalyticsState->isVisible())
+        return 127;
+    if (!clickNamed(window, QStringLiteral("nav-dashboard")))
+        return 128;
+    if (!waitUntil([&] { return window->property("screen").toString() == "dashboard"; }, 4000))
+        return 129;
 
     // Import through the worker and confirm the original payload survives.
     QTemporaryFile fixture;
     if (!fixture.open())
         return 8;
-    fixture.write(R"([{"uid":"integration","prompt":"Which label is second?","choices":["One","Two"],"correct":[1],"section":"Demo","type":"choice"}])");
+    fixture.write(R"([{"uid":"integration","prompt":"Which label is second?","choices":["One","Two"],"correct":[1],"section":"Demo","type":"choice"},{"uid":"descriptive","prompt":"Explain your reasoning in detail.","section":"Demo","type":"descriptive"}])");
     fixture.flush();
     QSignalSpy imported(controller.transfer(), &Transfer::imported);
     controller.transfer()->importUrl(QUrl::fromLocalFile(fixture.fileName()));
     if (!waitUntil([&] { return imported.count() == 1; }))
         return 9;
-    if (!waitUntil([&] { return controller.bank()->count() == 1; }))
+    if (!waitUntil([&] { return controller.bank()->count() == 2; }))
         return 10;
-    if (!waitUntil([&] { return controller.workspace()->questionCount() == 1; }))
+    if (!waitUntil([&] { return controller.workspace()->questionCount() == 2; }))
         return 11;
     const auto row = controller.bank()->at(0).value(QStringLiteral("row")).toLongLong();
     if (controller.bank()->recordForRow(row).value(QStringLiteral("uid")).toString()
         != QStringLiteral("integration"))
         return 12;
+    if (!clickNamed(window, QStringLiteral("nav-bank")))
+        return 107;
+    if (!waitUntil([&] { return window->property("screen").toString() == "bank"; }, 4000))
+        return 108;
+    if (!waitForStack(window))
+        return 109;
+    auto *bankSearch = waitForItem(window, QStringLiteral("bankSearch"));
+    bankEmptyState = waitForItem(window, QStringLiteral("bankEmptyState"));
+    if (!bankSearch || !bankEmptyState)
+        return 110;
+    bankSearch->setProperty("text", QStringLiteral("no matching prompt"));
+    if (!waitUntil([&] { return controller.bankFilter()->rowCount() == 0; }))
+        return 111;
+    if (!bankEmptyState->isVisible()
+        || bankEmptyState->property("text").toString() != QStringLiteral("Nothing matches this search."))
+        return 112;
+    bankSearch->setProperty("text", QString());
+    if (!waitUntil([&] { return controller.bankFilter()->rowCount() == 2; }))
+        return 113;
+    if (!clickNamed(window, QStringLiteral("nav-dashboard")))
+        return 114;
+    if (!waitUntil([&] { return window->property("screen").toString() == "dashboard"; }, 4000))
+        return 115;
 
     // Dashboard -> setup -> exam.
     if (!clickNamed(window, QStringLiteral("dashboardStart")))
@@ -211,6 +349,21 @@ int main(int argc, char **argv) {
         return 22;
     if (!waitUntil([&] { return controller.exam()->answeredCount() == 1; }, 2000))
         return 23;
+    if (!clickNamed(window, QStringLiteral("nextQuestion")))
+        return 117;
+    auto *descriptiveAnswer = waitForItem(window, QStringLiteral("typedAnswer"));
+    if (!descriptiveAnswer || !descriptiveAnswer->isVisible())
+        return 118;
+    if (!clickItem(window, descriptiveAnswer))
+        return 119;
+    const QString longAnswer = QStringLiteral("first line has detail\nsecond line has more detail");
+    if (!descriptiveAnswer->property("activeFocus").toBool())
+        return 122;
+    descriptiveAnswer->setProperty("text", longAnswer);
+    QCoreApplication::processEvents();
+    if (!waitUntil([&] { return controller.exam()->current().value(QStringLiteral("typed")).toString()
+                                  == longAnswer; }))
+        return 120;
     if (!clickNamed(window, QStringLiteral("submitExamination")))
         return 24;
     if (!waitUntil([&] { return controller.exam()->completed(); }))
@@ -220,7 +373,9 @@ int main(int argc, char **argv) {
     const auto result = controller.exam()->result();
     if (result.value(QStringLiteral("points")).toDouble() != 1
         || result.value(QStringLiteral("maxPoints")).toDouble() != 1
-        || result.value(QStringLiteral("correct")).toInt() != 1)
+        || result.value(QStringLiteral("correct")).toInt() != 1
+        || result.value(QStringLiteral("pending")).toInt() != 1
+        || result.value(QStringLiteral("total")).toInt() != 2)
         return 27;
     if (result.value(QStringLiteral("states")).toList().first().toString() != QStringLiteral("correct"))
         return 28;
@@ -239,6 +394,11 @@ int main(int argc, char **argv) {
         return 32;
     if (controller.analytics()->accuracy() != 1.0)
         return 33;
+    accuracyRing = waitForItem(window, QStringLiteral("dashboardAccuracyRing"));
+    if (!waitUntil([&] {
+            return accuracyRing && accuracyRing->property("title").toString() == QStringLiteral("100%");
+        }))
+        return 116;
 
     // Every top-level screen instantiates without QML errors.
     const QStringList tabs{QStringLiteral("bank"), QStringLiteral("sets"), QStringLiteral("progress"),
@@ -264,6 +424,8 @@ int main(int argc, char **argv) {
         return 57;
     if (!waitForStack(window))
         return 58;
+    if (!dashboardNavigation || !dashboardNavigation->property("active").toBool())
+        return 91;
     if (!clickNamed(window, QStringLiteral("nav-sets")))
         return 59;
     if (!waitUntil([&] { return window->property("screen").toString() == "sets"; }, 4000))
@@ -276,6 +438,9 @@ int main(int argc, char **argv) {
         return 63;
     if (!waitForStack(window))
         return 64;
+    auto *setsNavigation = waitForItem(window, QStringLiteral("nav-sets"));
+    if (!setsNavigation || !setsNavigation->property("active").toBool())
+        return 94;
     for (int step = 0; step < 3; ++step) {
         if (!clickNamed(window, QStringLiteral("wizardNext")))
             return 65;
@@ -307,12 +472,19 @@ int main(int argc, char **argv) {
     auto *recent = waitForItem(window, QStringLiteral("recentAttempt-0"));
     if (!recent)
         return 38;
-    // Click the left side: the floating navigation island covers the centre of
-    // the first recent-attempt row at this window size.
-    const auto recentPoint =
-        recent->mapToScene(QPointF(recent->width() * 0.12, recent->height() / 2)).toPoint();
-    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, recentPoint);
-    QCoreApplication::processEvents();
+    dashboardScroll = waitForItem(window, QStringLiteral("dashboardScroll"));
+    if (!dashboardScroll)
+        return 96;
+    if (!scrollIntoView(dashboardScroll, recent))
+        return 96;
+    const auto recentPosition = recent->mapToItem(dashboardScroll, QPointF(0, 0));
+    if (recentPosition.y() < 0 || recentPosition.y() + recent->height() > dashboardScroll->height()) {
+        std::fprintf(stderr, "recent y=%f h=%f viewport=%f\n", recentPosition.y(),
+                     recent->height(), dashboardScroll->height());
+        return 95;
+    }
+    if (!clickItem(window, recent))
+        return 97;
     if (!waitUntil([&] { return window->property("screen").toString() == "results"; }, 4000))
         return 39;
     if (!waitForItem(window, QStringLiteral("resultsDone")))
@@ -322,8 +494,11 @@ int main(int argc, char **argv) {
     QSignalSpy reviewSpy(controller.history(), &HistoryModel::reviewCompleted);
     auto *resultsRoot = waitForItem(window, QStringLiteral("historicalResultsScreenRoot"));
     const auto reviewRows = controller.history()->at(0).value(QStringLiteral("rows")).toList();
-    if (!resultsRoot || reviewRows.isEmpty())
+    const auto reviewedItems = resultsRoot ? resultsRoot->property("items").toList() : QVariantList{};
+    if (!resultsRoot || reviewRows.size() != 2 || reviewedItems.size() != 2)
         return 77;
+    if (reviewedItems.at(1).toMap().value(QStringLiteral("answer")).toString() != longAnswer)
+        return 121;
     const auto reviewRow = reviewRows.first().toLongLong();
     if (!QMetaObject::invokeMethod(resultsRoot, "rate", Qt::DirectConnection,
                                    Q_ARG(QVariant, QVariant::fromValue<qlonglong>(reviewRow)),

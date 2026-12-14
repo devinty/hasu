@@ -23,8 +23,32 @@ Item {
         return parts.length > 0 ? parts[parts.length - 1] : workspace.path
     }
 
+    function analyticsValue(value) {
+        if (!workspace.open)
+            return "—"
+        if (!analytics.loaded)
+            return analytics.busy ? "…" : "—"
+        return String(value)
+    }
+
+    function analyticsCaption(caption) {
+        if (!workspace.open)
+            return qsTr("Open a workspace to see analytics")
+        if (analytics.busy && !analytics.loaded)
+            return qsTr("Loading Kernel statistics…")
+        if (analytics.error.length > 0 && !analytics.busy && !analytics.loaded)
+            return qsTr("Statistics unavailable")
+        if (!analytics.loaded)
+            return qsTr("Loading Kernel statistics…")
+        if (analytics.error.length > 0 && !analytics.busy)
+            return qsTr("Refresh failed; previous values remain visible")
+        return caption
+    }
+
     ScrollView {
         anchors.fill: parent
+        anchors.bottomMargin: 104
+        objectName: "dashboardScroll"
         contentWidth: availableWidth
         clip: true
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
@@ -172,16 +196,42 @@ Item {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             ProgressRing {
+                                objectName: "dashboardAccuracyRing"
                                 anchors.centerIn: parent
                                 width: 164
                                 height: 164
-                                value: analytics.graded > 0 ? analytics.accuracy : 0
+                                value: analytics.loaded && analytics.graded > 0 ? analytics.accuracy : 0
                                 tint: Design.accentViolet(Theme.dark)
-                                title: analytics.graded > 0 ? Design.percent(analytics.accuracy) : "—"
-                                caption: analytics.graded > 0
-                                         ? qsTr("%1 graded").arg(analytics.graded)
-                                         : qsTr("No graded answers")
+                                title: analytics.loaded && analytics.graded > 0
+                                       ? Design.percent(analytics.accuracy)
+                                       : analytics.busy && !analytics.loaded ? "…" : "—"
+                                caption: root.analyticsCaption(analytics.loaded
+                                         ? analytics.graded > 0
+                                             ? qsTr("%1 graded").arg(analytics.graded)
+                                             : qsTr("No graded answers")
+                                         : qsTr("Waiting for Kernel analytics"))
                             }
+                        }
+                        Text {
+                            objectName: "dashboardAnalyticsStatus"
+                            Layout.fillWidth: true
+                            visible: workspace.busy || !workspace.open || analytics.busy
+                                     || !analytics.loaded || analytics.error.length > 0
+                            text: workspace.busy ? qsTr("Opening workspace…")
+                                 : !workspace.open ? qsTr("Open a workspace to load statistics.")
+                                 : analytics.busy ? analytics.loaded
+                                     ? qsTr("Refreshing Kernel analytics…")
+                                     : qsTr("Loading Kernel analytics…")
+                                 : analytics.error.length > 0 ? analytics.loaded
+                                     ? qsTr("Refresh failed: %1").arg(analytics.error)
+                                     : qsTr("Could not load analytics: %1").arg(analytics.error)
+                                 : qsTr("Waiting for Kernel analytics…")
+                            color: analytics.error.length > 0 && !analytics.busy
+                                   ? Design.negative(Theme.dark) : Design.muted(Theme.dark)
+                            font.pixelSize: 12
+                            wrapMode: Text.WordWrap
+                            maximumLineCount: 2
+                            elide: Text.ElideRight
                         }
                     }
                 }
@@ -192,25 +242,32 @@ Item {
                 spacing: 12
                 StatCard {
                     label: qsTr("Question bank")
-                    value: String(workspace.questionCount)
-                    caption: workspace.open ? root.folderName() : qsTr("Choose a workspace")
+                    value: workspace.busy ? "…" : workspace.open ? String(workspace.questionCount) : "—"
+                    caption: workspace.busy ? qsTr("Opening workspace…")
+                             : workspace.open ? root.folderName() : qsTr("Choose a workspace")
                 }
                 StatCard {
                     label: qsTr("Study sets")
-                    value: String(sets.count)
-                    caption: qsTr("Saved examination configurations")
+                    value: !workspace.open ? "—" : sets.loaded ? String(sets.count) : sets.busy ? "…" : "—"
+                    caption: !workspace.open ? qsTr("Open a workspace to see saved sets")
+                             : sets.error.length > 0 ? qsTr("Saved sets unavailable")
+                             : sets.loaded ? qsTr("Saved examination configurations")
+                             : qsTr("Loading saved sets…")
                     tint: Design.accentViolet(Theme.dark)
                 }
                 StatCard {
                     label: qsTr("Mastered rows")
-                    value: String(analytics.mastered)
-                    caption: qsTr("Two qualifying successes in a row")
+                    value: root.analyticsValue(analytics.mastered)
+                    caption: root.analyticsCaption(qsTr("Two qualifying successes in a row"))
                     tint: Design.positive(Theme.dark)
                 }
                 StatCard {
                     label: qsTr("Retention")
-                    value: analytics.retentionGraded > 0 ? Design.percent(analytics.retentionRate) : "—"
-                    caption: qsTr("%1 spaced checks").arg(analytics.retentionGraded)
+                    value: root.analyticsValue(analytics.retentionGraded > 0
+                                               ? Design.percent(analytics.retentionRate) : "—")
+                    caption: root.analyticsCaption(analytics.retentionGraded > 0
+                               ? qsTr("%1 spaced checks").arg(analytics.retentionGraded)
+                               : qsTr("No spaced checks yet"))
                     tint: Design.warning(Theme.dark)
                 }
             }
@@ -242,8 +299,24 @@ Item {
 
                     Text {
                         Layout.fillWidth: true
-                        visible: history.count === 0
-                        text: qsTr("Complete an examination and its result, section breakdown and review will appear here.")
+                        objectName: "dashboardHistoryStatus"
+                        visible: history.busy || history.error.length > 0
+                        text: history.error.length > 0 ? history.error
+                              : history.loaded ? qsTr("Refreshing recent attempts…")
+                              : qsTr("Loading recent attempts…")
+                        color: history.error.length > 0 ? Design.negative(Theme.dark)
+                                                       : Design.muted(Theme.dark)
+                        font.pixelSize: 13
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        visible: history.count === 0 && !history.busy && history.error.length === 0
+                        text: !workspace.open ? qsTr("Open a workspace to see recent attempts.")
+                              : history.loaded
+                                  ? qsTr("Complete an examination and its result, section breakdown and review will appear here.")
+                                  : qsTr("Recent attempts have not loaded yet.")
                         color: Design.muted(Theme.dark)
                         font.pixelSize: 14
                         wrapMode: Text.WordWrap
