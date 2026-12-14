@@ -66,6 +66,20 @@ Item {
             }
         }
 
+        Text {
+            objectName: "bankStatus"
+            Layout.fillWidth: true
+            visible: workspace.busy || bank.busy && bank.count > 0
+                     || bank.error.length > 0 && bank.count > 0
+            text: workspace.busy ? qsTr("Opening workspace…")
+                  : bank.busy ? qsTr("Loading question bank…") : bank.error
+            color: bank.error.length > 0 && !bank.busy
+                   ? Design.negative(Theme.dark) : Design.muted(Theme.dark)
+            font.pixelSize: 13
+            wrapMode: Text.WordWrap
+            textFormat: Text.PlainText
+        }
+
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -177,13 +191,21 @@ Item {
                         Text {
                             anchors.centerIn: parent
                             width: parent.width - 40
+                            objectName: "bankEmptyState"
                             visible: bankFilter.count === 0
-                            text: bank.count === 0 ? qsTr("No questions yet. Import a file to begin.")
-                                                   : qsTr("Nothing matches this search.")
-                            color: Design.muted(Theme.dark)
+                            text: workspace.busy ? qsTr("Opening workspace…")
+                                  : !workspace.open ? qsTr("Choose a workspace to view its questions.")
+                                  : bank.busy ? qsTr("Loading questions…")
+                                  : bank.error.length > 0 ? bank.error
+                                  : !bank.loaded ? qsTr("Waiting for question data…")
+                                  : bank.count === 0 ? qsTr("No questions yet. Import a file to begin.")
+                                  : qsTr("Nothing matches this search.")
+                            color: bank.error.length > 0 && !bank.busy
+                                   ? Design.negative(Theme.dark) : Design.muted(Theme.dark)
                             font.pixelSize: 14
                             wrapMode: Text.WordWrap
                             horizontalAlignment: Text.AlignHCenter
+                            textFormat: Text.PlainText
                         }
                     }
                 }

@@ -8,6 +8,7 @@ import "../Design.js" as Design
 // entries, so selection reads as one connected object rather than five toggles.
 Item {
     id: root
+    objectName: "navigationIsland"
     property string current: ""
     signal navigate(string name)
 
