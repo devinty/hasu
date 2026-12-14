@@ -22,7 +22,7 @@ Item {
         anchors.fill: parent
         radius: 26
         color: hover.hovered && !root.active ? Design.hover(Theme.dark) : "transparent"
-        Behavior on color { ColorAnimation { duration: 160 } }
+        Behavior on color { ColorAnimation { duration: Theme.reducedMotion ? 0 : 160 } }
     }
 
     Rectangle {

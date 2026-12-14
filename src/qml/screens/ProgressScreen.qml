@@ -425,10 +425,26 @@ Item {
                             id: attemptRow
                             required property int index
                             readonly property var entry: history.at(index)
+                            objectName: "historyAttempt-" + index
+                            activeFocusOnTab: true
+                            Accessible.role: Accessible.Button
+                            Accessible.name: qsTr("Review attempt %1 points, %2 of %3 correct")
+                                             .arg(entry.result.points)
+                                             .arg(entry.result.correct)
+                                             .arg(entry.result.total)
+                            Accessible.onPressAction: attemptRow.openReview()
                             Layout.fillWidth: true
                             height: 52
                             radius: 12
                             color: hover.hovered ? Design.hover(Theme.dark) : "transparent"
+                            border.width: activeFocus ? 2 : 0
+                            border.color: Design.accentBlue(Theme.dark)
+                            Behavior on color {
+                                ColorAnimation { duration: Theme.reducedMotion ? 0 : 130 }
+                            }
+                            function openReview() { nav.push("results", { review: entry }) }
+                            Keys.onReturnPressed: openReview()
+                            Keys.onSpacePressed: openReview()
                             HoverHandler { id: hover }
                             RowLayout {
                                 anchors.fill: parent
@@ -476,7 +492,10 @@ Item {
                                 }
                             }
                             TapHandler {
-                                onTapped: nav.push("results", { review: attemptRow.entry })
+                                onTapped: {
+                                    attemptRow.forceActiveFocus()
+                                    attemptRow.openReview()
+                                }
                             }
                         }
                     }

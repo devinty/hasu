@@ -122,7 +122,7 @@ Item {
                     color: hover.hovered ? Design.glassStrong(Theme.dark) : Design.glass(Theme.dark)
                     border.width: 1
                     border.color: Design.hairline(Theme.dark)
-                    Behavior on color { ColorAnimation { duration: 140 } }
+                    Behavior on color { ColorAnimation { duration: Theme.reducedMotion ? 0 : 140 } }
                     HoverHandler { id: hover }
 
                     RowLayout {

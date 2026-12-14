@@ -40,8 +40,8 @@ Item {
         border.width: root.activeFocus ? 2 : 1
         border.color: root.selected || root.activeFocus ? Design.accentBlue(Theme.dark)
                                                        : Design.hairline(Theme.dark)
-        Behavior on color { ColorAnimation { duration: 150 } }
-        Behavior on border.color { ColorAnimation { duration: 150 } }
+        Behavior on color { ColorAnimation { duration: Theme.reducedMotion ? 0 : 150 } }
+        Behavior on border.color { ColorAnimation { duration: Theme.reducedMotion ? 0 : 150 } }
     }
 
     RowLayout {

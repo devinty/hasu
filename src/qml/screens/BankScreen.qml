@@ -134,6 +134,10 @@ Item {
                         clip: true
                         spacing: 4
                         model: bankFilter
+                        keyNavigationEnabled: true
+                        activeFocusOnTab: true
+                        Accessible.role: Accessible.List
+                        Accessible.name: qsTr("Question bank")
                         currentIndex: bankFilter.count > 0 ? 0 : -1
                         ScrollBar.vertical: ScrollBar {}
 
@@ -148,10 +152,20 @@ Item {
                             width: list.width
                             height: 76
                             radius: 14
+                            Accessible.role: Accessible.ListItem
+                            Accessible.name: rowItem.title
+                            Accessible.onPressAction: {
+                                list.currentIndex = rowItem.index
+                                list.forceActiveFocus()
+                            }
                             color: ListView.isCurrentItem ? Design.selected(Theme.dark)
                                                          : hover.hovered ? Design.hover(Theme.dark)
                                                                          : "transparent"
-                            Behavior on color { ColorAnimation { duration: 130 } }
+                            border.width: list.activeFocus && ListView.isCurrentItem ? 2 : 0
+                            border.color: Design.accentBlue(Theme.dark)
+                            Behavior on color {
+                                ColorAnimation { duration: Theme.reducedMotion ? 0 : 130 }
+                            }
 
                             HoverHandler { id: hover }
 
@@ -185,7 +199,12 @@ Item {
                                     textFormat: Text.PlainText
                                 }
                             }
-                            TapHandler { onTapped: list.currentIndex = rowItem.index }
+                            TapHandler {
+                                onTapped: {
+                                    list.currentIndex = rowItem.index
+                                    list.forceActiveFocus()
+                                }
+                            }
                         }
 
                         Text {

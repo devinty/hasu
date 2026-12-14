@@ -383,17 +383,52 @@ Item {
                     }
 
                     GridView {
+                        id: questionNavigator
+                        objectName: "examNavigator"
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         clip: true
                         cellWidth: 42
                         cellHeight: 42
                         model: exam.total
+                        activeFocusOnTab: true
+                        keyNavigationEnabled: true
+                        Accessible.role: Accessible.List
+                        Accessible.name: qsTr("Question navigator")
+                        Accessible.description: exam.total > 0
+                                                ? qsTr("Question %1 of %2")
+                                                      .arg(exam.index + 1).arg(exam.total)
+                                                : qsTr("No questions")
+                        onCurrentIndexChanged: {
+                            if (activeFocus && currentIndex !== exam.index)
+                                exam.goTo(currentIndex)
+                        }
+                        Keys.onReturnPressed: exam.goTo(currentIndex)
+                        Keys.onSpacePressed: exam.goTo(currentIndex)
+                        Connections {
+                            target: exam
+                            function onChanged() {
+                                if (questionNavigator.currentIndex !== exam.index)
+                                    questionNavigator.currentIndex = exam.index
+                            }
+                        }
 
                         delegate: Item {
                             required property int index
                             width: 42
                             height: 42
+                            Accessible.role: Accessible.Button
+                            Accessible.name: qsTr("Question %1, %2")
+                                             .arg(index + 1)
+                                             .arg(exam.answeredAt(index) ? qsTr("answered")
+                                                                        : qsTr("not answered"))
+                            Accessible.onPressAction: {
+                                questionNavigator.forceActiveFocus()
+                                if (questionNavigator.currentIndex === index)
+                                    exam.goTo(index)
+                                else
+                                    questionNavigator.currentIndex = index
+                            }
                             Rectangle {
                                 anchors.centerIn: parent
                                 width: 34
@@ -405,6 +440,15 @@ Item {
                                 border.width: 1
                                 border.color: index === exam.index ? Design.accentBlue(Theme.dark)
                                                                    : Design.hairline(Theme.dark)
+                                Rectangle {
+                                    anchors.fill: parent
+                                    anchors.margins: -3
+                                    radius: 14
+                                    color: "transparent"
+                                    border.width: questionNavigator.activeFocus
+                                                  && index === questionNavigator.currentIndex ? 2 : 0
+                                    border.color: Design.accentViolet(Theme.dark)
+                                }
                                 Text {
                                     anchors.centerIn: parent
                                     text: index + 1
@@ -413,7 +457,15 @@ Item {
                                     font.weight: Font.DemiBold
                                 }
                             }
-                            TapHandler { onTapped: exam.goTo(index) }
+                            TapHandler {
+                                onTapped: {
+                                    questionNavigator.forceActiveFocus()
+                                    if (questionNavigator.currentIndex === index)
+                                        exam.goTo(index)
+                                    else
+                                        questionNavigator.currentIndex = index
+                                }
+                            }
                         }
                     }
 

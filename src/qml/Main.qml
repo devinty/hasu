@@ -101,7 +101,7 @@ ApplicationWindow {
         current: window.selectedTab
         visible: !window.immersive && !app.firstRun
         opacity: visible ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 180 } }
+        Behavior on opacity { NumberAnimation { duration: Theme.reducedMotion ? 0 : 180 } }
         onNavigate: function (name) { window.tab(name) }
     }
 
@@ -124,10 +124,10 @@ ApplicationWindow {
         height: 50
         radius: 25
         color: Theme.dark ? "#f22a1b2c" : "#fafff1f3"
-        border.width: 1
+        border.width: dismissError.activeFocus ? 2 : 1
         border.color: Design.negative(Theme.dark)
         opacity: visible ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 160 } }
+        Behavior on opacity { NumberAnimation { duration: Theme.reducedMotion ? 0 : 160 } }
 
         RowLayout {
             anchors.fill: parent
@@ -144,10 +144,18 @@ ApplicationWindow {
                 Accessible.role: Accessible.AlertMessage
             }
             Text {
+                id: dismissError
+                objectName: "dismissError"
                 text: qsTr("Dismiss")
                 color: Design.negative(Theme.dark)
                 font.pixelSize: 12
                 font.weight: Font.DemiBold
+                activeFocusOnTab: true
+                Accessible.role: Accessible.Button
+                Accessible.name: qsTr("Dismiss error message")
+                Accessible.onPressAction: app.clearError()
+                Keys.onReturnPressed: app.clearError()
+                Keys.onSpacePressed: app.clearError()
             }
         }
         TapHandler { onTapped: app.clearError() }

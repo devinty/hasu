@@ -58,7 +58,7 @@ Item {
                 enabled: !Theme.reducedMotion
                 Spring {}
             }
-            Behavior on color { ColorAnimation { duration: 180 } }
+            Behavior on color { ColorAnimation { duration: Theme.reducedMotion ? 0 : 180 } }
         }
 
         Row {

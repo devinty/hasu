@@ -11,6 +11,7 @@
 
 #include <QDir>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -26,6 +27,7 @@
 #include <QTemporaryFile>
 #include <QTest>
 #include <QtQml/qqmlextensionplugin.h>
+#include <cstdlib>
 #include <cstdio>
 #include <functional>
 
@@ -34,6 +36,15 @@ Q_IMPORT_QML_PLUGIN(Hasu_MotionPlugin)
 namespace {
 
 QStringList problems;
+
+#define INTEGRATION_ASSERT(condition)                                                        \
+    do {                                                                                     \
+        if (!(condition)) {                                                                  \
+            std::fprintf(stderr, "Integration assertion failed at %s:%d: %s\n", __FILE__, \
+                         __LINE__, #condition);                                               \
+            return EXIT_FAILURE;                                                             \
+        }                                                                                    \
+    } while (false)
 
 void collectMessage(QtMsgType type, const QMessageLogContext &, const QString &message) {
     if (type != QtWarningMsg && type != QtCriticalMsg)
@@ -130,18 +141,16 @@ bool scrollIntoView(QQuickItem *viewport, QQuickItem *item) {
 
 int verifyRestart(const QString &directory) {
     hasu::Client client;
-    if (!client.open(hasu::databasePath(directory)))
-        return 20;
+    INTEGRATION_ASSERT(client.open(hasu::databasePath(directory)));
     const auto summary = client.call(QStringLiteral("workspace.summary"));
-    if (!summary.ok || summary.document.object().value(QStringLiteral("questionCount")).toInt() != 2)
-        return 21;
+    INTEGRATION_ASSERT(summary.ok
+                       && summary.document.object().value(QStringLiteral("questionCount")).toInt()
+                              == 2);
     const auto last = summary.document.object().value(QStringLiteral("lastResult")).toObject();
-    if (last.value(QStringLiteral("points")).toDouble() != 1
-        || last.value(QStringLiteral("correct")).toInt() != 1)
-        return 22;
+    INTEGRATION_ASSERT(last.value(QStringLiteral("points")).toDouble() == 1
+                       && last.value(QStringLiteral("correct")).toInt() == 1);
     const auto history = client.call(QStringLiteral("attempt.history"));
-    if (!history.ok || history.document.array().size() != 1)
-        return 23;
+    INTEGRATION_ASSERT(history.ok && history.document.array().size() == 1);
     return 0;
 }
 
@@ -155,16 +164,16 @@ int verifySettingsPersistence(const QString &workspacePath) {
     }
     {
         AppSettings reopened;
-        if (reopened.themeMode() != 1 || reopened.dark() || !reopened.reducedMotion()
-            || !reopened.onboarded() || reopened.workspacePath() != workspacePath)
-            return 1;
+        INTEGRATION_ASSERT(reopened.themeMode() == 1 && !reopened.dark()
+                           && reopened.reducedMotion() && reopened.onboarded()
+                           && reopened.workspacePath() == workspacePath);
         reopened.setThemeMode(2);
     }
     {
         AppSettings updated;
-        if (updated.themeMode() != 2 || !updated.dark() || !updated.reducedMotion()
-            || !updated.onboarded() || updated.workspacePath() != workspacePath)
-            return 2;
+        INTEGRATION_ASSERT(updated.themeMode() == 2 && updated.dark()
+                           && updated.reducedMotion() && updated.onboarded()
+                           && updated.workspacePath() == workspacePath);
         updated.setThemeMode(0);
         updated.setReducedMotion(false);
         updated.setOnboarded(false);
@@ -186,29 +195,26 @@ int main(int argc, char **argv) {
     QTemporaryDir workspace;
     QTemporaryDir isolated;
     QTemporaryDir config;
-    if (!workspace.isValid() || !isolated.isValid() || !config.isValid())
-        return 1;
+    INTEGRATION_ASSERT(workspace.isValid() && isolated.isValid() && config.isValid());
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, config.path());
     { QSettings raw; raw.clear(); }
-    if (verifySettingsPersistence(QDir(config.path()).filePath(QStringLiteral("saved-workspace"))) != 0)
-        return 123;
+    INTEGRATION_ASSERT(verifySettingsPersistence(
+                           QDir(config.path()).filePath(QStringLiteral("saved-workspace")))
+                       == 0);
 
     qInstallMessageHandler(collectMessage);
 
     AppSettings settings;
     App controller(&settings, workspace.path(), true);
-    if (!waitUntil([&] { return controller.workspace()->isOpen(); }))
-        return 2;
-    if (!waitUntil([&] {
-            return controller.bank()->loaded() && controller.sets()->loaded()
-                   && controller.history()->loaded() && controller.analytics()->loaded();
-        }))
-        return 98;
-    if (!controller.workspace()->compatible() || controller.workspace()->busy())
-        return 3;
-    if (controller.workspace()->questionCount() != 0 || controller.bank()->count() != 0)
-        return 4;
+    INTEGRATION_ASSERT(waitUntil([&] { return controller.workspace()->isOpen(); }));
+    INTEGRATION_ASSERT(waitUntil([&] {
+        return controller.bank()->loaded() && controller.sets()->loaded()
+               && controller.history()->loaded() && controller.analytics()->loaded();
+    }));
+    INTEGRATION_ASSERT(controller.workspace()->compatible() && !controller.workspace()->busy());
+    INTEGRATION_ASSERT(controller.workspace()->questionCount() == 0
+                       && controller.bank()->count() == 0);
 
     QQmlApplicationEngine engine;
     QObject::connect(&engine, &QQmlEngine::warnings, [](const QList<QQmlError> &warnings) {
@@ -217,395 +223,413 @@ int main(int argc, char **argv) {
     });
     exposeApp(&engine, &controller);
     engine.load(QUrl(QStringLiteral("qrc:/qml/Main.qml")));
-    if (engine.rootObjects().isEmpty())
-        return 5;
+    INTEGRATION_ASSERT(!engine.rootObjects().isEmpty());
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    if (!window || !QTest::qWaitForWindowExposed(window))
-        return 6;
-    if (!waitUntil([&] { return window->property("screen").toString() == "dashboard"; }, 4000))
-        return 7;
+    INTEGRATION_ASSERT(window && QTest::qWaitForWindowExposed(window));
+    INTEGRATION_ASSERT(waitUntil([&] {
+        return window->property("screen").toString() == "dashboard";
+    }, 4000));
     auto *navigationIsland = waitForItem(window, QStringLiteral("navigationIsland"));
     auto *dashboardScroll = waitForItem(window, QStringLiteral("dashboardScroll"));
-    if (!navigationIsland || !dashboardScroll)
-        return 89;
+    INTEGRATION_ASSERT(navigationIsland && dashboardScroll);
     window->resize(1024, 680);
     QCoreApplication::processEvents();
     const auto islandPosition = navigationIsland->mapToItem(window->contentItem(), QPointF(0, 0));
-    if (islandPosition.x() < 0 || islandPosition.y() < 0
-        || islandPosition.x() + navigationIsland->width() > window->contentItem()->width()
-        || islandPosition.y() + navigationIsland->height() > window->contentItem()->height())
-        return 90;
+    INTEGRATION_ASSERT(islandPosition.x() >= 0 && islandPosition.y() >= 0
+                       && islandPosition.x() + navigationIsland->width()
+                              <= window->contentItem()->width()
+                       && islandPosition.y() + navigationIsland->height()
+                              <= window->contentItem()->height());
     const auto scrollPosition = dashboardScroll->mapToItem(window->contentItem(), QPointF(0, 0));
-    if (scrollPosition.y() + dashboardScroll->height() > islandPosition.y())
-        return 92;
+    INTEGRATION_ASSERT(scrollPosition.y() + dashboardScroll->height() <= islandPosition.y());
     auto *dashboardNavigation = waitForItem(window, QStringLiteral("nav-dashboard"));
-    if (!dashboardNavigation || !dashboardNavigation->property("active").toBool())
-        return 93;
+    INTEGRATION_ASSERT(dashboardNavigation && dashboardNavigation->property("active").toBool());
     auto *accuracyRing = waitForItem(window, QStringLiteral("dashboardAccuracyRing"));
-    if (!accuracyRing || accuracyRing->property("caption").toString() != QStringLiteral("No graded answers"))
-        return 99;
+    INTEGRATION_ASSERT(accuracyRing
+                       && accuracyRing->property("caption").toString()
+                              == QStringLiteral("No graded answers"));
     window->resize(1360, 860);
     QCoreApplication::processEvents();
 
-    if (!clickNamed(window, QStringLiteral("nav-bank")))
-        return 100;
-    if (!waitUntil([&] { return window->property("screen").toString() == "bank"; }, 4000))
-        return 101;
-    if (!waitForStack(window))
-        return 102;
+    INTEGRATION_ASSERT(clickNamed(window, QStringLiteral("nav-bank")));
+    INTEGRATION_ASSERT(waitUntil([&] { return window->property("screen").toString() == "bank"; },
+                                 4000));
+    INTEGRATION_ASSERT(waitForStack(window));
     auto *bankEmptyState = waitForItem(window, QStringLiteral("bankEmptyState"));
-    if (!bankEmptyState || !bankEmptyState->isVisible()
-        || bankEmptyState->property("text").toString()
-               != QStringLiteral("No questions yet. Import a file to begin."))
-        return 103;
-    if (!clickNamed(window, QStringLiteral("nav-dashboard")))
-        return 104;
-    if (!waitUntil([&] { return window->property("screen").toString() == "dashboard"; }, 4000))
-        return 105;
-    if (!waitForStack(window))
-        return 106;
-    if (!clickNamed(window, QStringLiteral("nav-progress")))
-        return 124;
-    if (!waitUntil([&] { return window->property("screen").toString() == "progress"; }, 4000))
-        return 125;
-    if (!waitForStack(window))
-        return 126;
+    INTEGRATION_ASSERT(bankEmptyState && bankEmptyState->isVisible()
+                       && bankEmptyState->property("text").toString()
+                              == QStringLiteral("No questions yet. Import a file to begin."));
+    INTEGRATION_ASSERT(clickNamed(window, QStringLiteral("nav-dashboard")));
+    INTEGRATION_ASSERT(waitUntil([&] {
+        return window->property("screen").toString() == "dashboard";
+    }, 4000));
+    INTEGRATION_ASSERT(waitForStack(window));
+    INTEGRATION_ASSERT(clickNamed(window, QStringLiteral("nav-progress")));
+    INTEGRATION_ASSERT(waitUntil([&] {
+        return window->property("screen").toString() == "progress";
+    }, 4000));
+    INTEGRATION_ASSERT(waitForStack(window));
     auto *historyEmptyState = waitForItem(window, QStringLiteral("historyEmptyState"));
     auto *progressAnalyticsState = waitForItem(window, QStringLiteral("progressAnalyticsState"));
-    if (!historyEmptyState || !historyEmptyState->isVisible()
-        || historyEmptyState->property("text").toString()
-               != QStringLiteral("Attempts appear here after Kernel records a completed examination.")
-        || !progressAnalyticsState || progressAnalyticsState->isVisible())
-        return 127;
-    if (!clickNamed(window, QStringLiteral("nav-dashboard")))
-        return 128;
-    if (!waitUntil([&] { return window->property("screen").toString() == "dashboard"; }, 4000))
-        return 129;
+    INTEGRATION_ASSERT(historyEmptyState && historyEmptyState->isVisible()
+                       && historyEmptyState->property("text").toString()
+                              == QStringLiteral(
+                                      "Attempts appear here after Kernel records a completed examination.")
+                       && progressAnalyticsState && !progressAnalyticsState->isVisible());
+    INTEGRATION_ASSERT(clickNamed(window, QStringLiteral("nav-dashboard")));
+    INTEGRATION_ASSERT(waitUntil([&] {
+        return window->property("screen").toString() == "dashboard";
+    }, 4000));
+
+    QTemporaryFile cancellationFixture;
+    INTEGRATION_ASSERT(cancellationFixture.open());
+    QByteArray cancellationPayload("[");
+    for (int i = 0; i < 20000; ++i) {
+        if (i > 0)
+            cancellationPayload.append(',');
+        cancellationPayload += R"({"uid":"cancel-)";
+        cancellationPayload += QByteArray::number(i);
+        cancellationPayload += R"(","prompt":"Cancellation fixture","choices":["A","B"],"correct":[0],"section":"Cancellation","type":"choice"})";
+    }
+    cancellationPayload.append(']');
+    cancellationFixture.write(cancellationPayload);
+    cancellationFixture.flush();
+    QSignalSpy cancelledImport(controller.transfer(), &Transfer::imported);
+    controller.transfer()->importUrl(QUrl::fromLocalFile(cancellationFixture.fileName()));
+    controller.transfer()->cancel();
+    INTEGRATION_ASSERT(waitUntil([&] { return !controller.transfer()->busy(); }, 10000));
+    INTEGRATION_ASSERT(controller.transfer()->error().contains(QStringLiteral("cancel"),
+                                                              Qt::CaseInsensitive));
+    INTEGRATION_ASSERT(cancelledImport.isEmpty());
+    controller.bank()->load();
+    INTEGRATION_ASSERT(waitUntil([&] { return controller.bank()->loaded() && !controller.bank()->busy(); }));
+    INTEGRATION_ASSERT(controller.bank()->count() == 0);
 
     // Import through the worker and confirm the original payload survives.
     QTemporaryFile fixture;
-    if (!fixture.open())
-        return 8;
+    INTEGRATION_ASSERT(fixture.open());
     fixture.write(R"([{"uid":"integration","prompt":"Which label is second?","choices":["One","Two"],"correct":[1],"section":"Demo","type":"choice"},{"uid":"descriptive","prompt":"Explain your reasoning in detail.","section":"Demo","type":"descriptive"}])");
     fixture.flush();
+    bool sawTransferProgress = false;
+    QObject::connect(controller.transfer(), &Transfer::progressChanged, &controller, [&] {
+        sawTransferProgress = sawTransferProgress
+                              || (controller.transfer()->busy()
+                                  && controller.transfer()->progress() > 0.0);
+    });
     QSignalSpy imported(controller.transfer(), &Transfer::imported);
     controller.transfer()->importUrl(QUrl::fromLocalFile(fixture.fileName()));
-    if (!waitUntil([&] { return imported.count() == 1; }))
-        return 9;
-    if (!waitUntil([&] { return controller.bank()->count() == 2; }))
-        return 10;
-    if (!waitUntil([&] { return controller.workspace()->questionCount() == 2; }))
-        return 11;
+    INTEGRATION_ASSERT(waitUntil([&] { return imported.count() == 1; }));
+    INTEGRATION_ASSERT(sawTransferProgress);
+    INTEGRATION_ASSERT(waitUntil([&] { return controller.bank()->count() == 2; }));
+    INTEGRATION_ASSERT(waitUntil([&] { return controller.workspace()->questionCount() == 2; }));
     const auto row = controller.bank()->at(0).value(QStringLiteral("row")).toLongLong();
-    if (controller.bank()->recordForRow(row).value(QStringLiteral("uid")).toString()
-        != QStringLiteral("integration"))
-        return 12;
-    if (!clickNamed(window, QStringLiteral("nav-bank")))
-        return 107;
-    if (!waitUntil([&] { return window->property("screen").toString() == "bank"; }, 4000))
-        return 108;
-    if (!waitForStack(window))
-        return 109;
+    INTEGRATION_ASSERT(controller.bank()->recordForRow(row).value(QStringLiteral("uid")).toString()
+                       == QStringLiteral("integration"));
+    QTemporaryDir exportDirectory;
+    INTEGRATION_ASSERT(exportDirectory.isValid());
+    const auto exportPath = QDir(exportDirectory.path()).filePath(QStringLiteral("questions.json"));
+    QSignalSpy exported(controller.transfer(), &Transfer::exported);
+    sawTransferProgress = false;
+    controller.transfer()->exportUrl(QUrl::fromLocalFile(exportPath));
+    INTEGRATION_ASSERT(waitUntil([&] { return exported.count() == 1; }));
+    INTEGRATION_ASSERT(sawTransferProgress);
+    const auto exportResult = exported.takeFirst();
+    INTEGRATION_ASSERT(exportResult.at(0).toInt() == 2
+                       && exportResult.at(1).toString() == exportPath);
+    QFile exportedFile(exportPath);
+    INTEGRATION_ASSERT(exportedFile.open(QIODevice::ReadOnly));
+    const auto exportedDocument = QJsonDocument::fromJson(exportedFile.readAll());
+    INTEGRATION_ASSERT(exportedDocument.object().value(QStringLiteral("questions")).toArray().size()
+                       == 2);
+    INTEGRATION_ASSERT(clickNamed(window, QStringLiteral("nav-bank")));
+    INTEGRATION_ASSERT(waitUntil([&] { return window->property("screen").toString() == "bank"; },
+                                 4000));
+    INTEGRATION_ASSERT(waitForStack(window));
     auto *bankSearch = waitForItem(window, QStringLiteral("bankSearch"));
     bankEmptyState = waitForItem(window, QStringLiteral("bankEmptyState"));
-    if (!bankSearch || !bankEmptyState)
-        return 110;
+    INTEGRATION_ASSERT(bankSearch && bankEmptyState);
     bankSearch->setProperty("text", QStringLiteral("no matching prompt"));
-    if (!waitUntil([&] { return controller.bankFilter()->rowCount() == 0; }))
-        return 111;
-    if (!bankEmptyState->isVisible()
-        || bankEmptyState->property("text").toString() != QStringLiteral("Nothing matches this search."))
-        return 112;
+    INTEGRATION_ASSERT(waitUntil([&] { return controller.bankFilter()->rowCount() == 0; }));
+    INTEGRATION_ASSERT(bankEmptyState->isVisible()
+                       && bankEmptyState->property("text").toString()
+                              == QStringLiteral("Nothing matches this search."));
     bankSearch->setProperty("text", QString());
-    if (!waitUntil([&] { return controller.bankFilter()->rowCount() == 2; }))
-        return 113;
-    if (!clickNamed(window, QStringLiteral("nav-dashboard")))
-        return 114;
-    if (!waitUntil([&] { return window->property("screen").toString() == "dashboard"; }, 4000))
-        return 115;
+    INTEGRATION_ASSERT(waitUntil([&] { return controller.bankFilter()->rowCount() == 2; }));
+    auto *bankList = waitForItem(window, QStringLiteral("bankList"));
+    INTEGRATION_ASSERT(bankList && bankList->property("activeFocusOnTab").toBool());
+    bankList->forceActiveFocus();
+    INTEGRATION_ASSERT(waitUntil([&] { return bankList->property("activeFocus").toBool(); }));
+    QTest::keyClick(window, Qt::Key_Down);
+    INTEGRATION_ASSERT(waitUntil([&] { return bankList->property("currentIndex").toInt() == 1; }));
+    QTest::keyClick(window, Qt::Key_Up);
+    INTEGRATION_ASSERT(waitUntil([&] { return bankList->property("currentIndex").toInt() == 0; }));
+    INTEGRATION_ASSERT(clickNamed(window, QStringLiteral("nav-dashboard")));
+    INTEGRATION_ASSERT(waitUntil([&] {
+        return window->property("screen").toString() == "dashboard";
+    }, 4000));
 
     // Dashboard -> setup -> exam.
-    if (!clickNamed(window, QStringLiteral("dashboardStart")))
-        return 13;
-    if (!waitUntil([&] { return window->property("screen").toString() == "examSetup"; }, 4000))
-        return 14;
-    if (!waitForStack(window))
-        return 15;
-    if (!clickNamed(window, QStringLiteral("startExamination")))
-        return 16;
-    if (!waitUntil([&] { return controller.exam()->active(); }))
-        return 17;
-    if (!waitUntil([&] { return window->property("screen").toString() == "exam"; }, 4000))
-        return 18;
-    if (!waitForStack(window))
-        return 19;
-    if (!waitForItem(window, QStringLiteral("option-1")))
-        return 20;
-    if (controller.exam()->current().value(QStringLiteral("prompt")).toString().isEmpty())
-        return 20;
-    if (controller.exam()->delivered().first().toMap().contains(QStringLiteral("correct")))
-        return 21;
-    if (!clickNamed(window, QStringLiteral("option-1")))
-        return 22;
-    if (!waitUntil([&] { return controller.exam()->answeredCount() == 1; }, 2000))
-        return 23;
-    if (!clickNamed(window, QStringLiteral("nextQuestion")))
-        return 117;
+    INTEGRATION_ASSERT(clickNamed(window, QStringLiteral("dashboardStart")));
+    INTEGRATION_ASSERT(waitUntil([&] {
+        return window->property("screen").toString() == "examSetup";
+    }, 4000));
+    INTEGRATION_ASSERT(waitForStack(window));
+    INTEGRATION_ASSERT(clickNamed(window, QStringLiteral("startExamination")));
+    INTEGRATION_ASSERT(waitUntil([&] { return controller.exam()->active(); }));
+    INTEGRATION_ASSERT(waitUntil([&] { return window->property("screen").toString() == "exam"; },
+                                 4000));
+    INTEGRATION_ASSERT(waitForStack(window));
+    INTEGRATION_ASSERT(waitForItem(window, QStringLiteral("option-1")));
+    INTEGRATION_ASSERT(!controller.exam()->current().value(QStringLiteral("prompt")).toString()
+                            .isEmpty());
+    INTEGRATION_ASSERT(!controller.exam()->delivered().first().toMap().contains(
+            QStringLiteral("correct")));
+    INTEGRATION_ASSERT(clickNamed(window, QStringLiteral("option-1")));
+    INTEGRATION_ASSERT(waitUntil([&] { return controller.exam()->answeredCount() == 1; }, 2000));
+    auto *examNavigator = waitForItem(window, QStringLiteral("examNavigator"));
+    INTEGRATION_ASSERT(examNavigator && examNavigator->property("activeFocusOnTab").toBool());
+    examNavigator->forceActiveFocus();
+    INTEGRATION_ASSERT(waitUntil([&] { return examNavigator->property("activeFocus").toBool(); }));
+    QTest::keyClick(window, Qt::Key_Right);
+    INTEGRATION_ASSERT(waitUntil([&] { return controller.exam()->index() == 1; }));
+    QTest::keyClick(window, Qt::Key_Left);
+    INTEGRATION_ASSERT(waitUntil([&] { return controller.exam()->index() == 0; }));
+    INTEGRATION_ASSERT(clickNamed(window, QStringLiteral("nextQuestion")));
     auto *descriptiveAnswer = waitForItem(window, QStringLiteral("typedAnswer"));
-    if (!descriptiveAnswer || !descriptiveAnswer->isVisible())
-        return 118;
-    if (!clickItem(window, descriptiveAnswer))
-        return 119;
+    INTEGRATION_ASSERT(descriptiveAnswer && descriptiveAnswer->isVisible());
+    INTEGRATION_ASSERT(clickItem(window, descriptiveAnswer));
     const QString longAnswer = QStringLiteral("first line has detail\nsecond line has more detail");
-    if (!descriptiveAnswer->property("activeFocus").toBool())
-        return 122;
+    INTEGRATION_ASSERT(descriptiveAnswer->property("activeFocus").toBool());
     descriptiveAnswer->setProperty("text", longAnswer);
     QCoreApplication::processEvents();
-    if (!waitUntil([&] { return controller.exam()->current().value(QStringLiteral("typed")).toString()
-                                  == longAnswer; }))
-        return 120;
-    if (!clickNamed(window, QStringLiteral("submitExamination")))
-        return 24;
-    if (!waitUntil([&] { return controller.exam()->completed(); }))
-        return 25;
-    if (!waitUntil([&] { return window->property("screen").toString() == "results"; }, 4000))
-        return 26;
+    INTEGRATION_ASSERT(waitUntil([&] {
+        return controller.exam()->current().value(QStringLiteral("typed")).toString() == longAnswer;
+    }));
+    INTEGRATION_ASSERT(clickNamed(window, QStringLiteral("submitExamination")));
+    INTEGRATION_ASSERT(waitUntil([&] { return controller.exam()->completed(); }));
+    INTEGRATION_ASSERT(waitUntil([&] {
+        return window->property("screen").toString() == "results";
+    }, 4000));
     const auto result = controller.exam()->result();
-    if (result.value(QStringLiteral("points")).toDouble() != 1
-        || result.value(QStringLiteral("maxPoints")).toDouble() != 1
-        || result.value(QStringLiteral("correct")).toInt() != 1
-        || result.value(QStringLiteral("pending")).toInt() != 1
-        || result.value(QStringLiteral("total")).toInt() != 2)
-        return 27;
-    if (result.value(QStringLiteral("states")).toList().first().toString() != QStringLiteral("correct"))
-        return 28;
-    if (!waitForItem(window, QStringLiteral("resultsDone")))
-        return 29;
+    INTEGRATION_ASSERT(result.value(QStringLiteral("points")).toDouble() == 1
+                       && result.value(QStringLiteral("maxPoints")).toDouble() == 1
+                       && result.value(QStringLiteral("correct")).toInt() == 1
+                       && result.value(QStringLiteral("pending")).toInt() == 1
+                       && result.value(QStringLiteral("total")).toInt() == 2);
+    INTEGRATION_ASSERT(result.value(QStringLiteral("states")).toList().first().toString()
+                       == QStringLiteral("correct"));
+    INTEGRATION_ASSERT(waitForItem(window, QStringLiteral("resultsDone")));
 
     // Leave the immediate review without treating the attempt as active.
     controller.exam()->reset();
-    if (!clickNamed(window, QStringLiteral("nav-dashboard")))
-        return 29;
-    if (!waitUntil([&] { return window->property("screen").toString() == "dashboard"; }, 4000))
-        return 30;
-    if (!waitUntil([&] { return controller.history()->count() == 1; }))
-        return 31;
-    if (!waitUntil([&] { return controller.analytics()->graded() == 1; }))
-        return 32;
-    if (controller.analytics()->accuracy() != 1.0)
-        return 33;
+    INTEGRATION_ASSERT(clickNamed(window, QStringLiteral("nav-dashboard")));
+    INTEGRATION_ASSERT(waitUntil([&] {
+        return window->property("screen").toString() == "dashboard";
+    }, 4000));
+    INTEGRATION_ASSERT(waitUntil([&] { return controller.history()->count() == 1; }));
+    INTEGRATION_ASSERT(waitUntil([&] { return controller.analytics()->graded() == 1; }));
+    INTEGRATION_ASSERT(controller.analytics()->accuracy() == 1.0);
     accuracyRing = waitForItem(window, QStringLiteral("dashboardAccuracyRing"));
-    if (!waitUntil([&] {
-            return accuracyRing && accuracyRing->property("title").toString() == QStringLiteral("100%");
-        }))
-        return 116;
+    INTEGRATION_ASSERT(waitUntil([&] {
+        return accuracyRing && accuracyRing->property("title").toString()
+                   == QStringLiteral("100%");
+    }));
 
     // Every top-level screen instantiates without QML errors.
     const QStringList tabs{QStringLiteral("bank"), QStringLiteral("sets"), QStringLiteral("progress"),
                            QStringLiteral("settings")};
     for (const auto &tab : tabs) {
-        if (!clickNamed(window, QStringLiteral("nav-") + tab))
-            return 34;
-        if (!waitUntil([&] { return window->property("screen").toString() == tab; }, 4000))
-            return 35;
+        INTEGRATION_ASSERT(clickNamed(window, QStringLiteral("nav-") + tab));
+        INTEGRATION_ASSERT(waitUntil([&] {
+            return window->property("screen").toString() == tab;
+        }, 4000));
         QTest::qWait(150);
+        if (tab == QStringLiteral("progress")) {
+            auto *attempt = waitForItem(window, QStringLiteral("historyAttempt-0"));
+            INTEGRATION_ASSERT(attempt && attempt->property("activeFocusOnTab").toBool());
+            attempt->forceActiveFocus();
+            INTEGRATION_ASSERT(waitUntil([&] { return attempt->property("activeFocus").toBool(); }));
+            QTest::keyClick(window, Qt::Key_Return);
+            INTEGRATION_ASSERT(waitUntil([&] {
+                return window->property("screen").toString() == "results";
+            }, 4000));
+            INTEGRATION_ASSERT(QMetaObject::invokeMethod(window, "back"));
+            INTEGRATION_ASSERT(waitUntil([&] {
+                return window->property("screen").toString() == "progress";
+            }, 4000));
+            INTEGRATION_ASSERT(waitForStack(window));
+        }
     }
 
     // Transfer and the four-stage study-set wizard instantiate and save.
-    if (!clickNamed(window, QStringLiteral("nav-dashboard")))
-        return 53;
-    if (!waitUntil([&] { return window->property("screen").toString() == "dashboard"; }, 4000))
-        return 54;
-    if (!waitForStack(window))
-        return 55;
-    if (!clickNamed(window, QStringLiteral("dashboardImport")))
-        return 56;
-    if (!waitUntil([&] { return window->property("screen").toString() == "transfer"; }, 4000))
-        return 57;
-    if (!waitForStack(window))
-        return 58;
-    if (!dashboardNavigation || !dashboardNavigation->property("active").toBool())
-        return 91;
-    if (!clickNamed(window, QStringLiteral("nav-sets")))
-        return 59;
-    if (!waitUntil([&] { return window->property("screen").toString() == "sets"; }, 4000))
-        return 60;
-    if (!waitForStack(window))
-        return 61;
-    if (!clickNamed(window, QStringLiteral("newSet")))
-        return 62;
-    if (!waitUntil([&] { return window->property("screen").toString() == "setWizard"; }, 4000))
-        return 63;
-    if (!waitForStack(window))
-        return 64;
+    INTEGRATION_ASSERT(clickNamed(window, QStringLiteral("nav-dashboard")));
+    INTEGRATION_ASSERT(waitUntil([&] {
+        return window->property("screen").toString() == "dashboard";
+    }, 4000));
+    INTEGRATION_ASSERT(waitForStack(window));
+    INTEGRATION_ASSERT(clickNamed(window, QStringLiteral("dashboardImport")));
+    INTEGRATION_ASSERT(waitUntil([&] {
+        return window->property("screen").toString() == "transfer";
+    }, 4000));
+    INTEGRATION_ASSERT(waitForStack(window));
+    INTEGRATION_ASSERT(dashboardNavigation && dashboardNavigation->property("active").toBool());
+    INTEGRATION_ASSERT(clickNamed(window, QStringLiteral("nav-sets")));
+    INTEGRATION_ASSERT(waitUntil([&] { return window->property("screen").toString() == "sets"; },
+                                 4000));
+    INTEGRATION_ASSERT(waitForStack(window));
+    INTEGRATION_ASSERT(clickNamed(window, QStringLiteral("newSet")));
+    INTEGRATION_ASSERT(waitUntil([&] {
+        return window->property("screen").toString() == "setWizard";
+    }, 4000));
+    INTEGRATION_ASSERT(waitForStack(window));
     auto *setsNavigation = waitForItem(window, QStringLiteral("nav-sets"));
-    if (!setsNavigation || !setsNavigation->property("active").toBool())
-        return 94;
+    INTEGRATION_ASSERT(setsNavigation && setsNavigation->property("active").toBool());
     for (int step = 0; step < 3; ++step) {
-        if (!clickNamed(window, QStringLiteral("wizardNext")))
-            return 65;
+        INTEGRATION_ASSERT(clickNamed(window, QStringLiteral("wizardNext")));
         QTest::qWait(120);
     }
     auto *nameField = waitForItem(window, QStringLiteral("setName"));
-    if (!nameField)
-        return 66;
+    INTEGRATION_ASSERT(nameField);
     nameField->setProperty("text", QStringLiteral("Integration set"));
     QCoreApplication::processEvents();
-    if (!clickNamed(window, QStringLiteral("wizardNext")))
-        return 67;
-    if (!waitUntil([&] { return controller.sets()->count() == 1; }, 5000))
-        return 68;
-    if (!waitUntil([&] { return controller.sets()->loaded() && !controller.sets()->busy(); }))
-        return 75;
-    if (!waitUntil([&] { return window->property("screen").toString() == "sets"; }, 4000))
-        return 69;
-    if (!waitForStack(window))
-        return 70;
+    INTEGRATION_ASSERT(clickNamed(window, QStringLiteral("wizardNext")));
+    INTEGRATION_ASSERT(waitUntil([&] { return controller.sets()->count() == 1; }, 5000));
+    INTEGRATION_ASSERT(waitUntil([&] { return controller.sets()->loaded() && !controller.sets()->busy(); }));
+    INTEGRATION_ASSERT(waitUntil([&] { return window->property("screen").toString() == "sets"; },
+                                 4000));
+    INTEGRATION_ASSERT(waitForStack(window));
 
     // Historical review reads the persisted attempt and the preserved bank row.
-    if (!clickNamed(window, QStringLiteral("nav-dashboard")))
-        return 36;
-    if (!waitUntil([&] { return window->property("screen").toString() == "dashboard"; }, 4000))
-        return 37;
-    if (!waitForStack(window))
-        return 37;
+    INTEGRATION_ASSERT(clickNamed(window, QStringLiteral("nav-dashboard")));
+    INTEGRATION_ASSERT(waitUntil([&] {
+        return window->property("screen").toString() == "dashboard";
+    }, 4000));
+    INTEGRATION_ASSERT(waitForStack(window));
     auto *recent = waitForItem(window, QStringLiteral("recentAttempt-0"));
-    if (!recent)
-        return 38;
+    INTEGRATION_ASSERT(recent);
     dashboardScroll = waitForItem(window, QStringLiteral("dashboardScroll"));
-    if (!dashboardScroll)
-        return 96;
-    if (!scrollIntoView(dashboardScroll, recent))
-        return 96;
+    INTEGRATION_ASSERT(dashboardScroll);
+    INTEGRATION_ASSERT(scrollIntoView(dashboardScroll, recent));
     const auto recentPosition = recent->mapToItem(dashboardScroll, QPointF(0, 0));
     if (recentPosition.y() < 0 || recentPosition.y() + recent->height() > dashboardScroll->height()) {
         std::fprintf(stderr, "recent y=%f h=%f viewport=%f\n", recentPosition.y(),
                      recent->height(), dashboardScroll->height());
-        return 95;
+        INTEGRATION_ASSERT(recentPosition.y() >= 0
+                           && recentPosition.y() + recent->height() <= dashboardScroll->height());
     }
-    if (!clickItem(window, recent))
-        return 97;
-    if (!waitUntil([&] { return window->property("screen").toString() == "results"; }, 4000))
-        return 39;
-    if (!waitForItem(window, QStringLiteral("resultsDone")))
-        return 40;
-    if (!waitUntil([&] { return !controller.history()->busy(); }))
-        return 76;
+    INTEGRATION_ASSERT(clickItem(window, recent));
+    INTEGRATION_ASSERT(waitUntil([&] { return window->property("screen").toString() == "results"; },
+                                 4000));
+    INTEGRATION_ASSERT(waitForItem(window, QStringLiteral("resultsDone")));
+    INTEGRATION_ASSERT(waitUntil([&] { return !controller.history()->busy(); }));
     QSignalSpy reviewSpy(controller.history(), &HistoryModel::reviewCompleted);
     auto *resultsRoot = waitForItem(window, QStringLiteral("historicalResultsScreenRoot"));
     const auto reviewRows = controller.history()->at(0).value(QStringLiteral("rows")).toList();
     const auto reviewedItems = resultsRoot ? resultsRoot->property("items").toList() : QVariantList{};
-    if (!resultsRoot || reviewRows.size() != 2 || reviewedItems.size() != 2)
-        return 77;
-    if (reviewedItems.at(1).toMap().value(QStringLiteral("answer")).toString() != longAnswer)
-        return 121;
+    INTEGRATION_ASSERT(resultsRoot && reviewRows.size() == 2 && reviewedItems.size() == 2);
+    INTEGRATION_ASSERT(reviewedItems.at(1).toMap().value(QStringLiteral("answer")).toString()
+                       == longAnswer);
     const auto reviewRow = reviewRows.first().toLongLong();
-    if (!QMetaObject::invokeMethod(resultsRoot, "rate", Qt::DirectConnection,
-                                   Q_ARG(QVariant, QVariant::fromValue<qlonglong>(reviewRow)),
-                                   Q_ARG(QVariant, QVariant(QStringLiteral("Good")))))
-        return 87;
-    if (!waitUntil([&] { return reviewSpy.count() == 1; }, 5000)) {
-        return 78;
-    }
+    INTEGRATION_ASSERT(QMetaObject::invokeMethod(
+            resultsRoot, "rate", Qt::DirectConnection,
+            Q_ARG(QVariant, QVariant::fromValue<qlonglong>(reviewRow)),
+            Q_ARG(QVariant, QVariant(QStringLiteral("Good")))));
+    INTEGRATION_ASSERT(waitUntil([&] { return reviewSpy.count() == 1; }, 5000));
     const auto reviewResult = reviewSpy.takeFirst().at(1).toMap();
-    if (!reviewResult.value(QStringLiteral("ok")).toBool())
-        return 79;
-    if (!waitUntil([&] { return !controller.history()->busy(); }))
-        return 80;
-    if (!clickNamed(window, QStringLiteral("nav-settings")))
-        return 41;
-    if (!waitUntil([&] { return window->property("screen").toString() == "settings"; }, 4000))
-        return 42;
+    INTEGRATION_ASSERT(reviewResult.value(QStringLiteral("ok")).toBool());
+    INTEGRATION_ASSERT(waitUntil([&] { return !controller.history()->busy(); }));
+    INTEGRATION_ASSERT(clickNamed(window, QStringLiteral("nav-settings")));
+    INTEGRATION_ASSERT(waitUntil([&] {
+        return window->property("screen").toString() == "settings";
+    }, 4000));
 
     // Workspace switching clears every projection.
     QSignalSpy opened(controller.workspace(), &Workspace::opened);
     QTemporaryDir superseded;
-    if (!superseded.isValid())
-        return 71;
-    if (!waitUntil([&] { return !controller.sets()->busy(); }))
-        return 81;
+    INTEGRATION_ASSERT(superseded.isValid());
+    INTEGRATION_ASSERT(waitUntil([&] { return !controller.sets()->busy(); }));
     QSignalSpy staleReview(controller.history(), &HistoryModel::reviewCompleted);
     const auto staleReviewJob = controller.history()->rate(reviewRow, QStringLiteral("Hard"));
-    if (staleReviewJob == 0)
-        return 88;
+    INTEGRATION_ASSERT(staleReviewJob != 0);
     QSignalSpy staleSave(controller.sets(), &StudySets::saveFinished);
     const auto staleJob = controller.sets()->save(QVariantMap{
         {QStringLiteral("name"), QStringLiteral("Stale workspace set")},
         {QStringLiteral("count"), 1}});
-    if (staleJob == 0)
-        return 82;
-    if (!controller.changeWorkspace(QUrl::fromLocalFile(superseded.path())))
-        return 72;
-    if (!waitUntil([&] { return staleReview.count() == 1; }))
-        return 89;
+    INTEGRATION_ASSERT(staleJob != 0);
+    INTEGRATION_ASSERT(controller.changeWorkspace(QUrl::fromLocalFile(superseded.path())));
+    INTEGRATION_ASSERT(waitUntil([&] { return staleReview.count() == 1; }));
     const auto staleReviewResult = staleReview.takeFirst();
-    if (staleReviewResult.at(0).toULongLong() != staleReviewJob
-        || staleReviewResult.at(1).toMap().value(QStringLiteral("ok")).toBool())
-        return 90;
-    if (!waitUntil([&] { return staleSave.count() == 1; }))
-        return 83;
+    INTEGRATION_ASSERT(staleReviewResult.at(0).toULongLong() == staleReviewJob
+                       && !staleReviewResult.at(1).toMap().value(QStringLiteral("ok")).toBool());
+    INTEGRATION_ASSERT(waitUntil([&] { return staleSave.count() == 1; }));
     const auto staleResult = staleSave.takeFirst();
-    if (staleResult.at(0).toULongLong() != staleJob
-        || staleResult.at(1).toMap().value(QStringLiteral("ok")).toBool())
-        return 84;
-    if (!controller.changeWorkspace(QUrl::fromLocalFile(isolated.path())))
-        return 43;
-    if (!waitUntil([&] {
-            return controller.workspace()->isOpen() && !controller.workspace()->busy()
-                   && controller.workspace()->path() == isolated.path();
-        }, 4000))
-        return 44;
-    if (opened.count() != 1)
-        return 73;
-    if (settings.workspacePath() != isolated.path())
-        return 74;
-    if (!waitUntil([&] { return controller.bank()->count() == 0; }))
-        return 45;
-    if (!waitUntil([&] { return controller.history()->count() == 0; }))
-        return 46;
-    if (!waitUntil([&] {
-            return controller.sets()->loaded() && !controller.sets()->busy()
-                   && controller.sets()->count() == 0;
-        }))
-        return 85;
-    if (controller.workspace()->questionCount() != 0)
-        return 47;
+    INTEGRATION_ASSERT(staleResult.at(0).toULongLong() == staleJob
+                       && !staleResult.at(1).toMap().value(QStringLiteral("ok")).toBool());
+    const auto openedBeforeFinalSwitch = opened.count();
+    INTEGRATION_ASSERT(controller.changeWorkspace(QUrl::fromLocalFile(isolated.path())));
+    INTEGRATION_ASSERT(waitUntil([&] {
+        return controller.workspace()->isOpen() && !controller.workspace()->busy()
+               && controller.workspace()->path() == isolated.path();
+    }, 4000));
+    INTEGRATION_ASSERT(opened.count() == openedBeforeFinalSwitch + 1);
+    INTEGRATION_ASSERT(settings.workspacePath() == isolated.path());
+    INTEGRATION_ASSERT(waitUntil([&] { return controller.bank()->count() == 0; }));
+    INTEGRATION_ASSERT(waitUntil([&] { return controller.history()->count() == 0; }));
+    INTEGRATION_ASSERT(waitUntil([&] {
+        return controller.sets()->loaded() && !controller.sets()->busy()
+               && controller.sets()->count() == 0;
+    }));
+    INTEGRATION_ASSERT(controller.workspace()->questionCount() == 0);
+
+    INTEGRATION_ASSERT(!controller.changeWorkspace(QUrl()));
+    INTEGRATION_ASSERT(!controller.error().isEmpty());
+    auto *dismissError = waitForItem(window, QStringLiteral("dismissError"));
+    INTEGRATION_ASSERT(dismissError && dismissError->property("activeFocusOnTab").toBool());
+    dismissError->forceActiveFocus();
+    INTEGRATION_ASSERT(waitUntil([&] { return dismissError->property("activeFocus").toBool(); }));
+    QTest::keyClick(window, Qt::Key_Return);
+    INTEGRATION_ASSERT(waitUntil([&] { return controller.error().isEmpty(); }));
 
     // Onboarding is reachable again and returns to the dashboard.
     controller.resetOnboarding();
-    if (!waitUntil([&] { return window->property("screen").toString() == "onboarding"; }, 4000))
-        return 48;
+    INTEGRATION_ASSERT(waitUntil([&] {
+        return window->property("screen").toString() == "onboarding";
+    }, 4000));
     controller.completeOnboarding();
-    if (!waitUntil([&] { return window->property("screen").toString() == "dashboard"; }, 4000))
-        return 49;
+    INTEGRATION_ASSERT(waitUntil([&] {
+        return window->property("screen").toString() == "dashboard";
+    }, 4000));
 
     controller.workspace()->closeWorkspace();
-    if (!waitUntil([&] {
-            return !controller.workspace()->isOpen() && !controller.workspace()->busy();
-        }))
-        return 75;
-    if (!controller.workspace()->path().isEmpty() || controller.workspace()->questionCount() != 0)
-        return 76;
+    INTEGRATION_ASSERT(waitUntil([&] {
+        return !controller.workspace()->isOpen() && !controller.workspace()->busy();
+    }));
+    INTEGRATION_ASSERT(controller.workspace()->path().isEmpty()
+                       && controller.workspace()->questionCount() == 0);
 
     // Relaunch verification runs in a child process against the original folder.
     QProcess restart;
+    restart.setProcessChannelMode(QProcess::ForwardedChannels);
     restart.start(QCoreApplication::applicationFilePath(),
                   {QStringLiteral("--verify-restart"), workspace.path()});
     if (!restart.waitForFinished(8000)) {
         restart.kill();
         restart.waitForFinished();
-        return 50;
+        std::fprintf(stderr, "Integration assertion failed at %s:%d: restart child timed out\n",
+                     __FILE__, __LINE__);
+        return EXIT_FAILURE;
     }
     if (restart.exitStatus() != QProcess::NormalExit || restart.exitCode() != 0) {
-        std::fprintf(stderr, "restart check failed: %d\n", restart.exitCode());
-        return 51;
+        std::fprintf(stderr, "Integration assertion failed at %s:%d: restart child exited %d\n",
+                     __FILE__, __LINE__, restart.exitCode());
+        return EXIT_FAILURE;
     }
 
     if (!problems.isEmpty()) {
         std::fprintf(stderr, "%lld QML problem(s)\n", static_cast<long long>(problems.size()));
         for (const auto &problem : problems)
             std::fprintf(stderr, "  %s\n", qPrintable(problem));
-        return 52;
+        return EXIT_FAILURE;
     }
     return 0;
 }

@@ -24,7 +24,7 @@ TextField {
         border.width: control.activeFocus ? 2 : 1
         border.color: control.activeFocus ? Design.accentBlue(Theme.dark)
                                           : Design.hairline(Theme.dark)
-        Behavior on border.color { ColorAnimation { duration: 150 } }
+        Behavior on border.color { ColorAnimation { duration: Theme.reducedMotion ? 0 : 150 } }
     }
 
     Accessible.name: label.length > 0 ? label : placeholderText
