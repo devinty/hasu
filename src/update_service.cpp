@@ -180,7 +180,6 @@ void UpdateService::checkForUpdates() {
 
     QNetworkReply *reply = m_manager->get(request);
     connect(reply, &QNetworkReply::finished, this, [this, reply]() { handleUpdateReply(reply); });
-    connect(reply, &QNetworkReply::sslErrors, this, [reply](const QList<QSslError> &errors) { reply->ignoreSslErrors(); });
 }
 
 void UpdateService::handleUpdateReply(QNetworkReply *reply) {
@@ -350,9 +349,6 @@ bool UpdateService::downloadUpdate() {
         m_downloadReceived = rcvd; emit downloadProgress(rcvd, total);
     });
     connect(m_downloadReply, &QNetworkReply::finished, this, [this]() { handleDownloadFinished(); });
-    connect(m_downloadReply, &QNetworkReply::sslErrors, this, [this](const QList<QSslError> &errors) {
-        if (m_downloadReply) m_downloadReply->ignoreSslErrors();
-    });
     return true;
 }
 

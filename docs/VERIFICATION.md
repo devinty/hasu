@@ -10,7 +10,7 @@ Assessment: **INTEGRATION READY**, not Release Candidate Ready. The verified Des
 | Kernel | `d88ea14db58c57c1a82daa4aadc81b6a58b79e07` | `feature/desktop-workflows` | Version `0.1.0`, ABI 1, database schema 4 |
 | Motion | `3f4eff26014fe5e4e09fb885bd019501bd5ca0ca` | `stabilize/release-readiness` | Version `0.2.0-alpha.1`, `Hasu.Motion 1.0` |
 
-Both pins are immutable SHAs in `Dependencies.cmake`. Local Kernel and Motion source overrides were not set for the final Debug and Release validation. Verification ran on Linux x86-64 with GCC 14.2, Qt 6.8.2, SQLite 3.46.1, and ICU 76.1. No upstream repository was modified.
+Both pins are immutable SHAs in `cmake/Dependencies.cmake`. Local Kernel and Motion source overrides were not set for the final Debug and Release validation. Verification ran on Linux x86-64 with GCC 14.2, Qt 6.8.2, SQLite 3.46.1, and ICU 76.1. No upstream repository was modified.
 
 ## Build and automated tests
 

@@ -19,7 +19,7 @@
 
 Desktop will not bundle question banks or certification presets, access SQLite directly, or reimplement Kernel study and scoring policies. See [INTEGRATION.md](INTEGRATION.md) for dependency boundaries and [VERIFICATION.md](VERIFICATION.md) for the release-candidate test record.
 
-## Phase 8: NixOS and Docker compatibility ✓
+## Phase 8: Native and Docker compatibility ✓
 
 ### Native installation with direct updater networking
 - Application launches with proper desktop entry and icon
@@ -33,15 +33,6 @@ Desktop will not bundle question banks or certification presets, access SQLite d
 - SHA-256 checksum verification of downloaded artifacts
 - Atomic installation with rollback support
 - Script: `scripts/docker-update-helper.sh`
-
-### Immutable Nix installations with external package management
-- Nix store provides immutability and automatic rollback
-- Updates managed via `nix-env` or `nixos-rebuild`
-- Binary versioned and cached in Nix store
-- Docker socket NOT mounted; --network none preserved
-- No host filesystem access granted to container
-- Script: `scripts/nixos-update.nix`
-- Module: `nixos/hasu-desktop.nix`
 
 Key constraints maintained:
 - No Docker socket exposure

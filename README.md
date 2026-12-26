@@ -20,6 +20,6 @@ cmake --install build --prefix /path/to/stage
 cpack --config build/CPackConfig.cmake -G TGZ -B build
 ```
 
-Requires Qt 6.8.2 with Quick, Quick Controls, Shader Tools and matching QML runtime modules including Dialogs. The Settings screen reports the release string from `VERSION.cmake`. Kernel's build uses SQLite 3.46.1, nlohmann/json 3.11.3 and ICU 76.1; Desktop does not access SQLite directly. Default builds fetch the exact commits pinned in `Dependencies.cmake`. For local dependency development, use `-DHASU_KERNEL_SOURCE=/path/to/hasu-kernel` and `-DHASU_MOTION_SOURCE=/path/to/hasu-motion`. Optional `-DHASU_FANCY_REFERENCE=/path/to/fancy.ai` enables a read-only test oracle.
+Requires Qt 6.8.2 with Quick, Quick Controls, Shader Tools and matching QML runtime modules including Dialogs. The Settings screen reports the release string from `cmake/VERSION.cmake`. Kernel's build uses SQLite 3.46.1, nlohmann/json 3.11.3 and ICU 76.1; Desktop does not access SQLite directly. Default builds fetch the exact commits pinned in `cmake/Dependencies.cmake`. For local dependency development, use `-DHASU_KERNEL_SOURCE=/path/to/hasu-kernel` and `-DHASU_MOTION_SOURCE=/path/to/hasu-motion`. Optional `-DHASU_FANCY_REFERENCE=/path/to/fancy.ai` enables a read-only test oracle.
 
-See [integration contract](INTEGRATION.md), [architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md), [extraction report](EXTRACTION.md), and [verification](VERIFICATION.md). MIT licensed.# hasu
+See [integration contract](docs/INTEGRATION.md), [architecture](docs/ARCHITECTURE.md), [roadmap](docs/ROADMAP.md), [extraction report](docs/EXTRACTION.md), and [verification](docs/VERIFICATION.md). MIT licensed.
