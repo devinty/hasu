@@ -44,6 +44,15 @@ public:
     };
     Q_ENUM(Channel)
 
+    Q_PROPERTY(State state READ state NOTIFY stateChanged)
+    Q_PROPERTY(Channel channel READ channel WRITE setChannel NOTIFY channelChanged)
+    Q_PROPERTY(QString currentShortSha READ currentShortSha NOTIFY currentShortShaChanged)
+    Q_PROPERTY(bool updateAvailable READ updateAvailable NOTIFY updateAvailableChanged)
+    Q_PROPERTY(QString availableVersion READ availableVersion NOTIFY availableMetadataChanged)
+    Q_PROPERTY(QString availableShortSha READ availableShortSha NOTIFY availableMetadataChanged)
+    Q_PROPERTY(QString availableBuildTimestamp READ availableBuildTimestamp NOTIFY availableMetadataChanged)
+    Q_PROPERTY(QString availableReleaseNotes READ availableReleaseNotes NOTIFY availableMetadataChanged)
+
     explicit UpdateService(QObject *parent = nullptr);
     ~UpdateService();
 
@@ -62,6 +71,12 @@ public:
     QString currentKernelAbiVersion() const;
     QString currentMotionRevision() const;
     qint64 currentDiskUsage() const;
+
+    bool updateAvailable() const { return m_updateAvailable; }
+    QString availableVersion() const { return m_availableVersion; }
+    QString availableShortSha() const { return m_availableShortSha; }
+    QString availableBuildTimestamp() const { return m_availableBuildTimestamp; }
+    QString availableReleaseNotes() const { return m_availableReleaseNotes; }
 
     // Mutators
     void setChannel(Channel channel);
@@ -106,6 +121,7 @@ signals:
     void currentMotionRevisionChanged(const QString &revision);
     void currentDiskUsageChanged(qint64 usage);
     void updateAvailableChanged(bool available);
+    void availableMetadataChanged();
     void downloadProgress(qint64 bytesReceived, qint64 bytesTotal);
     void compatibilityCheckStarted();
     void installationCompleted();

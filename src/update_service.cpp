@@ -255,6 +255,7 @@ void UpdateService::handleStableRelease(const QJsonDocument &doc) {
 
         m_currentState = State::UpdateAvailable;
         emit stateChanged(m_currentState);
+        emit availableMetadataChanged();
         emit updateAvailableChanged(true);
     } else {
         m_currentState = State::UpToDate;
@@ -319,6 +320,7 @@ void UpdateService::handleGitRelease(const QJsonDocument &doc) {
 
     m_currentState = State::UpdateAvailable;
     emit stateChanged(m_currentState);
+    emit availableMetadataChanged();
     emit updateAvailableChanged(true);
 }
 
