@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Update launcher for Hasu Desktop
 # This script checks for updates and applies them using the native UpdateService
-# It works across all deployment modes: native, Docker, and NixOS
+# It works across all deployment modes: native and Docker
 
 set -euo pipefail
 
@@ -34,7 +34,6 @@ hasu-desktop --check-for-updates --channel "$CHANNEL" 2>/dev/null || true
 # If running inside a sandbox, the UpdateService handles the update lifecycle
 # For native mode: direct networking
 # For Docker: host-side helper manages the update
-# For NixOS: external package manager handles updates
 
 case "$CHANNEL" in
     Stable)

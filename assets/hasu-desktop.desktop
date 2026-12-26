@@ -9,11 +9,10 @@ Categories=Education;Science;KnowledgeManagement;
 Keywords=knowledge;learning;education;desktop;
 X-Desktop-File-Install-Version=0.24
 
-# Hasu Desktop - NixOS/Docker compatible update system
-# This desktop entry supports three deployment modes:
+# Hasu Desktop - Docker compatible update system
+# This desktop entry supports two deployment modes:
 # 1. Native: direct execution with native updater networking
 # 2. Docker: trusted host-side update helper (--network none preserved)
-# 3. NixOS: immutable installation with external package management
 
 # Update mechanism:
 # - Updates are checked via GitHub Releases API
@@ -25,7 +24,3 @@ X-Desktop-File-Install-Version=0.24
 # For Docker deployments, the host manages the update helper
 # which preserves --network none isolation by handling pull/validate
 # operations externally, without exposing the Docker socket.
-
-# For NixOS, updates are managed through the external package manager
-# (nix-env, nixos-rebuild), with the application binary cached and
--versioned by the Nix store.
