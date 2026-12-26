@@ -1,0 +1,31 @@
+[Desktop Entry]
+Version=0.1.0
+Type=Application
+Name=Hasu Desktop
+Comment=A local-first knowledge management application
+Exec=/usr/bin/hasu-desktop
+Icon=hasu-desktop
+Categories=Education;Science;KnowledgeManagement;
+Keywords=knowledge;learning;education;desktop;
+X-Desktop-File-Install-Version=0.24
+
+# Hasu Desktop - NixOS/Docker compatible update system
+# This desktop entry supports three deployment modes:
+# 1. Native: direct execution with native updater networking
+# 2. Docker: trusted host-side update helper (--network none preserved)
+# 3. NixOS: immutable installation with external package management
+
+# Update mechanism:
+# - Updates are checked via GitHub Releases API
+# - SHA-256 checksum verification of downloaded artifacts
+# - Atomic installation with rollback support
+# - Zero local compilation required for ordinary updates
+# - Zero Docker runtime rebuilds required
+
+# For Docker deployments, the host manages the update helper
+# which preserves --network none isolation by handling pull/validate
+# operations externally, without exposing the Docker socket.
+
+# For NixOS, updates are managed through the external package manager
+# (nix-env, nixos-rebuild), with the application binary cached and
+-versioned by the Nix store.
