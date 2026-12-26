@@ -11,24 +11,6 @@ cmake --build build
 ./build/hasu-desktop
 ```
 
-### As Nix Flake
-```bash
-# Using the flake in the project root
-nix develop                    # enter development shell
-nixos-rebuild switch --flake .#hasu-desktop  # on NixOS
-
-# Or fetch binary from GitHub
-nix run .#hasu-desktop       # run the flake output
-```
-
-### Using NixOS option
-```nix
-{ config, ... }:
-{
-  programs.hasu-desktop.enable = true;
-}
-```
-
 ## Build Options
 
 To stage an installation or create a Linux tarball:
